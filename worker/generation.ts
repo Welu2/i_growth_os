@@ -1,0 +1,36 @@
+import { z } from 'zod';
+import { HttpError, positiveLimit, reserve, supabase, type Env } from './platform';
+
+/** All AI routes share the same atomic allowance and expiring concurrency lease. */
+export async function generateJson(request: Request, env: Env, user: string, instruction: string, context: unknown, schema: unknown, maxOutputTokens = 5000): Promise<unknown> {
+  if (!env.GEMINI_API_KEY || !env.GEMINI_MODEL || !/^[a-zA-Z0-9.-]+$/.test(env.GEMINI_MODEL)) throw new HttpError(503, 'Live AI is not configured. Your saved practice is still available.');
+  if (request.signal.aborted) throw new HttpError(408, 'Request cancelled.');
+  const requestId = crypto.randomUUID();
+  if (await supabase(env, '/rest/v1/rpc/claim_growth_ai_slot', 'POST', { p_owner: user, p_request: requestId }) !== true) throw new HttpError(429, 'An AI request is already running. Please try again shortly.');
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  request.signal.addEventListener('abort', abort);
+  const timer = setTimeout(abort, 18_000);
+  try {
+    if (request.signal.aborted) throw new HttpError(408, 'Request cancelled.');
+    await reserve(env, user, 'ai', positiveLimit(env.AI_USER_DAILY_LIMIT, 10, 100), positiveLimit(env.AI_GLOBAL_DAILY_LIMIT, 100, 10000));
+    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${env.GEMINI_MODEL}:generateContent`, {
+      method: 'POST', signal: controller.signal, headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
+      body: JSON.stringify({ systemInstruction: { parts: [{ text: instruction }] }, contents: [{ role: 'user', parts: [{ text: JSON.stringify(context) }] }], generationConfig: { responseMimeType: 'application/json', responseSchema: schema, maxOutputTokens, temperature: 0.2 } }),
+    });
+    if (!response.ok) throw new HttpError(response.status === 429 ? 429 : 503, 'The AI provider is unavailable or at its limit. Try again later.');
+    const reader = response.body?.getReader();
+    if (!reader) throw new HttpError(502, 'Empty AI response.');
+    let size = 0; const chunks: Uint8Array[] = [];
+    for (;;) { const { value, done } = await reader.read(); if (done) break; size += value.byteLength; if (size > 65536) { await reader.cancel(); throw new HttpError(502, 'AI output exceeded its limit.'); } chunks.push(value); }
+    const bytes = new Uint8Array(size); let offset = 0;
+    for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
+    const provider = z.object({ candidates: z.array(z.object({ finishReason: z.string(), content: z.object({ parts: z.array(z.object({ text: z.string().optional(), thought: z.boolean().optional() })) }) })).min(1) }).parse(JSON.parse(new TextDecoder().decode(bytes)));
+    const candidate = provider.candidates[0];
+    if (candidate.finishReason !== 'STOP') throw new HttpError(502, 'AI output was incomplete. Try fewer days or simpler sources.');
+    return JSON.parse(candidate.content.parts.filter((p) => !p.thought).map((p) => p.text ?? '').join(''));
+  } finally {
+    clearTimeout(timer); request.signal.removeEventListener('abort', abort);
+    await supabase(env, '/rest/v1/rpc/release_growth_ai_slot', 'POST', { p_owner: user, p_request: requestId }).catch(() => undefined);
+  }
+}

@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import worker, { type Env } from '../worker/index';
 import { initialState, type Command } from '../src/domain/model';
 const user = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
-const env: Env = { SUPABASE_URL: 'https://example.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'server-secret', ALLOWED_ORIGIN: 'https://growth.example', GEMINI_API_KEY: 'provider-secret', GEMINI_MODEL: 'test-model' };
-const request = (path: string, body?: unknown, headers: Record<string, string> = {}) => new Request(`https://api.example${path}`, { method: body === undefined ? 'GET' : 'POST', headers: { Origin: env.ALLOWED_ORIGIN, Authorization: 'Bearer user-token', 'Content-Type': 'application/json', ...headers }, body: body === undefined ? undefined : JSON.stringify(path === '/sync' ? { protocol: 4, ...(body as object) } : body) });
+const env: Env = { SUPABASE_URL: 'https://example.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'sb_secret_server-fixture', ALLOWED_ORIGIN: 'https://growth.example', GEMINI_API_KEY: 'provider-secret', GEMINI_MODEL: 'test-model' };
+const request = (path: string, body?: unknown, headers: Record<string, string> = {}) => new Request(`https://api.example${path}`, { method: body === undefined ? 'GET' : 'POST', headers: { Origin: env.ALLOWED_ORIGIN, Authorization: 'Bearer user-token', 'Content-Type': 'application/json', ...headers }, body: body === undefined ? undefined : JSON.stringify(path === '/sync' ? { protocol: 6, ...(body as object) } : body) });
 afterEach(() => vi.unstubAllGlobals());
 function mockServices({ quota = true, draft = { title: 'Start small', message: 'Choose a simple exercise.', steps: ['Draw a circle.'] } }: { quota?: boolean; draft?: unknown } = {}) {
   let state = initialState(), revision = 0;
@@ -61,7 +61,7 @@ describe('backend boundaries', () => {
 });
 
 describe('resource ownership and protocol compatibility', () => {
-  it.each([1, 2, 3])('rejects a protocol-%s client without consuming sync quota or mutating state', async (protocol) => {
+  it.each([1, 2, 3, 4, 5])('rejects a protocol-%s client without consuming sync quota or mutating state', async (protocol) => {
     const fetcher = mockServices();
     const result = await worker.fetch(request('/sync', { protocol, commands: [] }), env);
     expect(result.status).toBe(426);

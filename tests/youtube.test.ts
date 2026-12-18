@@ -55,7 +55,7 @@ describe('short YouTube lessons', () => {
     await expect(searchYoutube('key', 'chess', 120)).rejects.toThrow('lengths could not be verified');
   });
   it('keeps authentication and budget checks in front of short-video provider calls', async () => {
-    const env: Env = { SUPABASE_URL: 'https://account.example', SUPABASE_SERVICE_ROLE_KEY: 'test-server', ALLOWED_ORIGIN: 'https://growth.example', YOUTUBE_API_KEY: 'test-key' };
+    const env: Env = { SUPABASE_URL: 'https://account.example', SUPABASE_SERVICE_ROLE_KEY: 'sb_secret_test-server', ALLOWED_ORIGIN: 'https://growth.example', YOUTUBE_API_KEY: 'test-key' };
     const req = (authorization = 'Bearer user-token') => new Request('https://api.example/youtube/search', { method: 'POST', headers: { Origin: env.ALLOWED_ORIGIN, Authorization: authorization, 'Content-Type': 'application/json' }, body: JSON.stringify({ query: 'chess rook', maxSeconds: 120 }) });
     const fetcher = mockProvider();
     expect((await worker.fetch(req(''), env)).status).toBe(401); expect(fetcher).not.toHaveBeenCalled();

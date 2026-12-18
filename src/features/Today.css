@@ -148,3 +148,26 @@
 
 .reduce-motion .win-burst { display: none; }
 @media (prefers-reduced-motion: reduce) { .win-burst { display: none; } }
+
+/* A clear finish, a future step, and lasting progress without a streak penalty. */
+.next-visit { display: flex; align-items: center; gap: 20px; padding: 24px; margin: 24px 0; border: 1px solid var(--line); border-radius: 24px 40px 24px 24px; background: var(--panel); }
+.next-visit > div { flex: 1; min-width: 0; }
+.next-visit h2 { font-size: 1.25rem; overflow-wrap: anywhere; }
+.next-visit p { margin-block: 8px; }
+.next-visit > svg, .next-visit-icon { flex-shrink: 0; color: var(--growth); }
+.next-visit-icon { display: grid; place-items: center; width: 48px; height: 48px; background: var(--hover); border-radius: 16px; }
+.today-page .optional-practice { margin-top: 16px; color: var(--feature-text); text-align: left; }
+.garden-next { display: grid; gap: 6px; margin-top: 18px; padding: 16px; border-radius: 18px; background: #ffffff0c; }
+.garden-next p { color: inherit; font-size: .85rem; margin: 0; }
+.garden-next strong { font-size: 1rem; }
+.garden-next progress { height: 6px; margin-block: 3px; }
+.weekly-reflection { margin-bottom: 24px; }
+.weekly-reflection > .eyebrow { display: flex; align-items: center; gap: 8px; }
+.reflection-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; list-style: none; padding: 0; margin: 24px 0; }
+.reflection-days li { display: flex; align-items: center; flex-direction: column; gap: 8px; min-width: 0; text-align: center; font-size: .8rem; }
+.reflection-dot { display: grid; place-items: center; width: 40px; max-width: 100%; aspect-ratio: 1; border-radius: 50%; background: var(--hover); color: var(--muted); }
+.has-wins .reflection-dot { background: var(--growth); color: var(--growth-ink); }
+.reflection-keepsake { overflow-wrap: anywhere; }
+.weekly-reflection summary { cursor: pointer; padding-block: 14px; min-height: 44px; }
+@media (max-width: 600px) { .next-visit { padding: 20px; gap: 12px; flex-wrap: wrap; }.next-visit > div { flex-basis: calc(100% - 60px); }.next-visit > svg { display: none; }.reflection-days { gap: 4px; }.reflection-days li { font-size: .7rem; } }
+@media (max-width: 400px) { .reflection-days { grid-template-columns: repeat(4, minmax(0, 1fr)); row-gap: 16px; } }

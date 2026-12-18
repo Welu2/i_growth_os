@@ -45,7 +45,7 @@ describe('transactional persistence', () => {
 });
 
 describe('storage migration', () => {
-  it.each([1, 2, 3])('upgrades an existing v%s IndexedDB document without changing its rewards', async (version) => {
+  it.each([1, 2, 3, 4, 5])('upgrades an existing v%s IndexedDB document without changing its rewards', async (version) => {
     const { default: Dexie } = await import('dexie');
     const { GrowthDatabase } = await import('../src/data/database');
     const name = 'migration-' + crypto.randomUUID();
@@ -53,10 +53,10 @@ describe('storage migration', () => {
     const legacy = { ...initialState(), schemaVersion: version } as Record<string, unknown>;
     if (version === 1) { delete legacy.story; delete legacy.playback; delete legacy.activityImportedAt; }
     if (version < 3) delete legacy.activityMinutes;
-    legacy.preferences = { tracking: false, reducedMotion: false, lifestyle: false, theme: 'dark', ...(version >= 2 ? { largeText: false } : {}), ...(version >= 3 ? { activityExclusions: ['settings'] } : {}) };
+    legacy.preferences = { tracking: false, reducedMotion: false, lifestyle: false, theme: 'dark', ...(version >= 2 ? { largeText: false } : {}), ...(version >= 3 ? { activityExclusions: ['settings'] } : {}), ...(version >= 4 ? { fastingPreference: 'unspecified' } : {}) };
     await old.table('documents').put({ owner: 'guest', state: legacy, revision: 7, lastSynced: null }); old.close();
     const next = new GrowthDatabase(name);
-    try { const doc = await next.documents.get('guest'); expect(doc?.state.schemaVersion).toBe(4); expect(doc?.state.story).toEqual([]); expect(doc?.state.preferences.largeText).toBe(false); expect(doc?.revision).toBe(7); expect(doc?.state.preferences.fastingPreference).toBe('unspecified'); }
+    try { const doc = await next.documents.get('guest'); expect(doc?.state.schemaVersion).toBe(6); expect(doc?.state.story).toEqual([]); expect(doc?.state.preferences.largeText).toBe(false); expect(doc?.revision).toBe(7); expect(doc?.state.preferences.fastingPreference).toBe('unspecified'); }
     finally { next.close(); await Dexie.delete(name); }
   });
   it('reconciles pending milestones once and keeps another account isolated', async () => {

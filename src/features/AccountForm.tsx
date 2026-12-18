@@ -14,7 +14,7 @@ export function AccountForm({ app }: { app: GrowthController }) {
         if (error) throw error;
         setMessage('If this address has an account, a password-reset email will arrive shortly.');
       } else {
-        const result = mode === 'signup' ? await auth.auth.signUp({ email: email.trim(), password }) : await auth.auth.signInWithPassword({ email: email.trim(), password });
+        const result = mode === 'signup' ? await auth.auth.signUp({ email: email.trim(), password, options: { emailRedirectTo: new URL(location.pathname, location.origin).href } }) : await auth.auth.signInWithPassword({ email: email.trim(), password });
         if (result.error) throw result.error;
         setPassword('');
         if (mode === 'signup' && !result.data.session) setMessage('Check your email to confirm your account, then sign in. Your guest progress stays separate.');

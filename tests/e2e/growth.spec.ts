@@ -44,7 +44,9 @@ test('guest progress, virtual currency, purchases and offline restart', async ({
 test('resources, safe notes, explicit template assistant and mobile layout', async ({ page }) => {
   await onboard(page); await tab(page, 'Learn');
   await addResource(page); await page.getByLabel('Give it a name').fill('Drawing resource'); await page.getByLabel('Video link').fill('https://youtu.be/dQw4w9WgXcQ'); await page.getByRole('button', { name: 'Save resource' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.getByLabel('My notes').fill('<script>window.bad=true</script> A private note'); await page.getByRole('button', { name: 'Save notes' }).click();
+  await expect(page.getByText('Notes saved.', { exact: true })).toBeVisible();
   await page.reload(); await tab(page, 'Learn'); await library(page); await expect(page.getByLabel('My notes')).toHaveValue('<script>window.bad=true</script> A private note');
   await page.getByRole('button', { name: 'Build a learning plan' }).click(); await page.getByLabel('What would you like help with?').fill('Learn to sketch');
   await expect(page.getByRole('button', { name: 'Ask AI', exact: true })).toBeDisabled();

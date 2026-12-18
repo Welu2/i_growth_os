@@ -2,6 +2,12 @@
 
 A personal growth PWA with daily habits, automatic in-app activity estimates, an animated companion, learning resources, and fictional Growth Coins. The app runs locally without an account and saves guest progress in IndexedDB.
 
+## Current verification and setup status
+
+The app includes video curricula, a curated twenty-minute daily Zumba starter, cited answers from reviewed transcripts, and optional personal Drive video upload. Build, lint, Worker types, 150 unit/database/backend tests and all 72 desktop/phone browser checks pass; see [the verification record](IMPLEMENTATION_PLAN.md#proposed-extension-video-rag-and-optional-curricula) for browser results and limitations.
+
+On 18 December 2026, real Supabase password sign-in, session refresh and invalid-token rejection passed using a temporary account that was removed. Public Auth, Gemini model metadata and a YouTube lookup respond successfully. **Account sync and authenticated AI are still blocked by the missing base SQL tables/RPCs.** Apply [the migration](supabase/migrations/202610130001_growth.sql), then run `npm run check:services` and the documented live checks. A correctly formatted server secret alone is insufficient. Confirmation/recovery email delivery remains untested. Drive also needs `VITE_GOOGLE_DRIVE_CLIENT_ID`; its UI/service tests use fixtures. Nothing has been deployed.
+
 ## Setup checklist for this version
 
 You can use the new companion, colors, and automatic **in-app** activity without creating any service accounts.
@@ -11,7 +17,7 @@ You can use the new companion, colors, and automatic **in-app** activity without
 3. **Track other desktop apps, optionally:** follow [Desktop collection setup](#desktop-collection-setup). ActivityWatch collects automatically on your computer, but transfer into Growth OS currently requires an import. There is no live desktop connection in this release.
 4. **Use live AI and account sync:** follow [Connect accounts and live AI](#connect-accounts-and-live-ai). You need a Supabase project, a Google AI Studio API key, and a local or hosted Cloudflare Worker. Guest use and offline templates do not need these.
 5. **Add YouTube search, optionally:** enable YouTube Data API v3 in a Google Cloud project and set the Worker’s `YOUTUBE_API_KEY`. Pasted YouTube and TikTok links need no API key. TikTok account linking and watch history are not implemented.
-6. **Publish only after verification:** follow [Deployment preparation](#deployment-preparation), deploy the protocol-4 Worker before the matching frontend, and run the live checks listed there. This checkout has not been deployed.
+6. **Publish only after verification:** follow [Deployment preparation](#deployment-preparation), deploy the protocol-6 Worker before the matching frontend, and run the live checks listed there. This checkout has not been deployed.
 
 The frontend is organized around one next step and a living companion garden. Today has a direct, self-reported completion action, a simple daily checklist, and optional activity estimates below. Tap the companion to greet it, switch its scene between moonlight and daylight, or complete an eligible activity to see a local celebration. These interactions work without AI; greetings and scene changes award nothing.
 
@@ -19,15 +25,51 @@ Learn has separate Practice and searchable Library views; unsaved resource notes
 
 The visual style uses an ink background, oversized rounded typography, lime action cards, and coral/lilac artwork. Today pairs a bold invitation and one featured habit with a large living garden. Habit cards let users choose their next action without earning rewards; validated XP changes trigger companion celebration, with confetti hidden for reduced motion. Nunito is served locally and cached for offline use; its license is in [public/fonts/OFL-Nunito.txt](public/fonts/OFL-Nunito.txt).
 
+## Video library and local transcripts
+
+Learn → Library now detects duplicate YouTube/TikTok video IDs, lets you assign a named collection to each resource, and filters by collection or title/notes. Existing resource IDs, notes, and any earlier duplicates are preserved. Each resource shows whether it has local text; a playable link alone does not supply a transcript.
+
+Open **Transcript and local search → Add transcript** to paste text or import UTF-8 `.txt`, `.srt`, or `.vtt` files. Preview the text and confirm you may use it before saving. Imports retain the original text, language, source name, import date, and cue timing. Bounds: 256 KiB per input, 40,000 readable characters, 1,000 cues/paragraphs, and 50 sources / 2 MB of raw source text per workspace. Invalid or reversed timestamps are rejected. Imported timing is not verified against the video. Local word search supports Unicode, including Amharic; timed YouTube matches link to the supplied moment, while TikTok matches open the original video. This is local text search, not an AI answer or semantic search.
+
+**Transcripts stay on this device, including for signed-in users.** They are separate from synchronized state. Only excerpts you explicitly review and approve in Learn with videos can be sent for AI; ordinary sync and the existing topic assistant do not send transcripts. Export before signing out: sign-out clears that account’s local transcripts. Backup version 2 includes source text, and older version-1 backups remain restorable into the guest workspace. Backup imports are validated before replacing data and are limited to 12 MB. Transcript replacement uses revision checks across tabs; rejected replacements retain the open draft. Removing a video clears its transcript. If a duplicate link is rejected during sync, its unlinked transcript remains available for download and backup in Library.
+
+State, IndexedDB, and sync protocol are now **6**. Deploy the updated Worker before the frontend; protocol-1–5 clients must update before syncing. Versions 1–5 migrate without changing rewards, notes, or history. Backup v2 preserves originals and curricula and restores older backups. This feature uses the existing document/CAS tables; an unconfigured project still needs [the base migration](supabase/migrations/202610130001_growth.sql).
+
+## Daily video learning
+
+Open **Learn → Learn with videos**. The default goal is beginner Zumba for **20 minutes a day** over seven days, including five minutes each for warm-up and cool-down. **Try curated Zumba starter** works as a guest and offline: review/edit the instructions and video/practice minutes, then choose **Save reviewed curriculum**. Source descriptions were checked on 18 December 2026; this is a curated plan, not an AI response or visual analysis. Video playback requires connectivity. See [the source notes](ZUMBA_20_MIN_PLAN.md).
+
+Connected users can choose a goal, level, language and daily budget, then **Find videos for my goal**. The backend checks public YouTube metadata and actual runtimes; longer videos are explicitly usable in portions. Select videos, review exactly which titles/descriptions will be shared, consent, and generate an editable plan. Source metadata is rechecked before generation. Alternatively, select up to five saved YouTube/TikTok transcripts for locally retrieved excerpts and either a plan or a cited question. Imports are user-supplied text, not verified captions. Retrieval is a bounded Unicode word baseline, not embeddings or motion recognition.
+
+AI requests send at most eight passages / 12,000 characters, use the existing shared daily allowance and concurrency lease, and have no automatic provider retries. The Worker validates source ownership, exact citation quotations, lesson ordering, prerequisites, and daily minutes. Unsupported visual questions should abstain; valid quotations do not establish that every model inference is correct. Closing cancels requests; source/account changes invalidate dependent results. Review before saving. Saving creates one curriculum and its practice tasks atomically, with stable identities and no rewards. Repeated saves cannot recreate completed tasks or rewards. Archiving hides the grouping while retaining practice history. Raw evidence and quotation text are excluded from synced curricula; reviewed practice instructions are retained.
+
+Routes: authenticated `POST /learning/discover`, `/learning/plan`, `/learning/ask`. Raw transcripts remain local. Cloud indexing, automatic caption ingestion, TikTok creator API integration, and visual video analysis remain outside this delivery. [VIDEO_RAG_DESIGN.md](VIDEO_RAG_DESIGN.md) records the design and differences from this first implementation.
+
+## Upload your own videos to Google Drive
+
+Open **Learn → Library → Save a video file to Google Drive**. Connect the Google account that should own the upload, select a local video up to 250 MB, confirm you own it or have permission to store it, then upload. The file goes directly from the browser to that person's Drive; it does not consume this app's backend storage. The app creates no public sharing permission. Files use the Google account's available storage and quotas; availability is not unlimited or guaranteed by this app's free tier.
+
+This optional connector uses Google's [browser token flow](https://developers.google.com/identity/oauth2/web/guides/use-token-model), the narrow [drive.file scope](https://developers.google.com/workspace/drive/api/guides/api-specific-auth), and [resumable uploads](https://developers.google.com/workspace/drive/api/guides/manage-uploads). Tokens and upload sessions stay in memory, separate from Supabase, backups, and account sync. Retry within the open panel resumes the same file identity, including after a lost completion response. Closing or switching workspaces cancels work and clears local credentials; check Drive before starting a new upload. Disconnect revokes authorization; completed files remain in Drive. Google authorization is separate from Growth OS sign-in. Manage deletion and sharing in Drive. This does not download YouTube/TikTok streams, transcribe uploaded files, or add Drive files to RAG automatically.
+
+Owner setup: enable Google Drive API in your Google Cloud project, configure the OAuth consent screen and `drive.file` scope, create an OAuth **Web application** client, and register exact local/published JavaScript origins. Set its public ID as `VITE_GOOGLE_DRIVE_CLIENT_ID` in `.env.local` and your hosting build environment, then rebuild. No Google client secret belongs in the frontend. For personal testing, add your Google account as a test user; other people need access under the consent app's audience/publishing settings. Consult Google's [OAuth setup](https://developers.google.com/identity/oauth2/web/guides/get-google-api-clientid) before opening it to others. `public/_headers` permits the required Google Identity script/frame/style and API connections and uses `same-origin-allow-popups` for the authorization dialog. Ensure your host actually serves these headers; Vite preview does not emulate hosting header rules. A separate OAuth client ID is still needed for a real Drive verification in this checkout.
+
 ## Guided chess lessons
 
 Open **Learn → Learn chess**, choose Beginner, Some basics, or Intermediate, and allow 5, 10, or 15 minutes. The flow offers one concept: rook movement, bishop diagonals, or a knight fork. Choose an optional short lesson, try the local board exercise, explicitly save your practice completion, then save a small follow-up in Learn → Practice. This is a set of three curated exercises, not a chess engine or a complete course. Movement rules reference the [FIDE Laws of Chess](https://handbook.fide.com/chapter/e012023).
 
-Connected search uses the existing authenticated `/youtube/search` route with optional `maxSeconds` (60–239). It applies [YouTube’s short-video filter](https://developers.google.com/youtube/data/reference/rest/v3/search/list#videoDuration), then verifies actual duration and public/processed/embeddable metadata with [videos.list](https://developers.google.com/youtube/data/reference/rest/v3/videos/list). A five-minute session allows up to two minutes of video; ten/fifteen-minute sessions allow up to 3:59, leaving practice time. Results include verified runtimes, but search relevance is not a teaching-quality review. There are at most five candidates, no automatic retries, and the existing per-user/global search limits remain. Metadata and duration-specific cache entries last at most a day. An older backend without runtime metadata produces an explicit error; deploy the updated Worker before the frontend. Protocol remains 4 and no migration is needed.
+Connected search uses the existing authenticated `/youtube/search` route with optional `maxSeconds` (60–239). It applies [YouTube’s short-video filter](https://developers.google.com/youtube/data/reference/rest/v3/search/list#videoDuration), then verifies actual duration and public/processed/embeddable metadata with [videos.list](https://developers.google.com/youtube/data/reference/rest/v3/videos/list). A five-minute session allows up to two minutes of video; ten/fifteen-minute sessions allow up to 3:59, leaving practice time. Results include verified runtimes, but search relevance is not a teaching-quality review. There are at most five candidates, no automatic retries, and the existing per-user/global search limits remain. Metadata and duration-specific cache entries last at most a day. An older backend without runtime metadata produces an explicit error; deploy the updated Worker before the frontend. The chess flow itself added no migration; use the current protocol-6 Worker/frontend pair.
 
 Guests and offline users can practice without a video. A pasted YouTube link is labeled **length not verified**. Videos require connectivity; opening a player shares information with YouTube. Curated practice is labeled **Offline template**, uses the topic rather than video content, and makes no AI request. Fixed exercise identities preserve unfinished/completed practice across reloads and prevent repeated opening or completion from awarding again. Follow-up saving earns nothing. A video saved before a failed practice save remains in Library; retrying is safe. To resume, reopen Learn chess and choose the same level. Existing tasks retain their original practice-time estimate.
 
 Validation: build, lint, Worker types, all 103 unit/database/backend tests, and 22 production-preview browser checks pass. These include offline resume, keyboard practice, duplicate-reward protection, saved follow-ups, short-search metadata and simulated authenticated search. Live YouTube/search availability still requires the backend setup described below; no new deployment or live integration verification was performed.
+
+## The daily return loop
+
+After the scheduled habits are complete, Today gives you a stopping point and a **See my next visit** action. The preview comes from your existing habit schedule: tomorrow when something is due, or the next scheduled day after a break. Archived habits are excluded. The next visit becomes actionable when its local calendar day arrives; the screen refreshes after sleep or midnight. Choosing a different featured habit applies to the current day.
+
+The companion shows the next garden change and progress toward its existing milestone. Different completed days count even with breaks between them. Returning after a gap keeps earned progress and offers a gentle restart. Progress → Journey includes a seven-day reflection of rewarded habits, practice tasks, and goals, with days without records labeled honestly. These views work from saved data offline and add no rewards, tracking, AI calls, or sync protocol changes. They do not measure app visits or prove retention.
+
+A five-person, seven-day pilot and explicit decision thresholds are recorded in [the implementation plan](IMPLEMENTATION_PLAN.md#current-iteration-a-reason-to-return). Build, lint, Worker types, and all 90 unit/database/backend tests pass. Eighteen initial production-preview browser checks passed; all eight daily-loop checks passed after the final habit-selection fix. The pilot still requires real participants; no user-retention result has been established. Physical-device and live-service release checks remain open.
 
 ## Interactive frontend redesign verification
 
@@ -82,6 +124,8 @@ Coins are game currency only. They cannot be purchased, withdrawn, transferred, 
 ## Connect accounts and live AI
 
 ### Finish this workspace’s setup
+
+**Latest check, 18 December 2026:** the credential entries are now populated, but `SUPABASE_SERVICE_ROLE_KEY` contains a public `anon` JWT rather than a backend secret. The same value is saved under root `supabse_role_key`. Configure the active project's server secret in `worker/.dev.vars`; keep the public key in the frontend. The configured Supabase hostname also returned DNS `ENOTFOUND` from this environment, so verify the current project URL and status in the dashboard. Gemini model metadata and YouTube public metadata checks passed; authenticated app operation and real AI generation remain unverified. Earlier records of an empty key below are historical.
 
 The supplied root `.env` used custom names. Its values have been copied into ignored local files using the mapping below; the original file was preserved. Edit the canonical destination files for future key changes. Private provider keys belong only in `worker/.dev.vars`, never in a `VITE_*` variable.
 
@@ -157,7 +201,7 @@ npm run build
 npm run preview -- --host 127.0.0.1 --port 4173
 ```
 
-Visit **http://localhost:4173**, not a different hostname or port. Configure allowed authentication URLs following [Supabase’s redirect guidance](https://supabase.com/docs/guides/auth/redirect-urls). Open `http://localhost:8787/health` to check configuration and `protocol: 4`; true flags mean keys are present, not that the services work. Then sign in, wait for sync, request a real draft with **Ask AI**, review/save one task, and reload. Check a second signed-in device before relying on sync. If using resource context, sync the saved resource before requesting its assignment.
+Visit **http://localhost:4173**, not a different hostname or port. Configure allowed authentication URLs following [Supabase’s redirect guidance](https://supabase.com/docs/guides/auth/redirect-urls). Open `http://localhost:8787/health` to check configuration and `protocol: 6`; flags report configuration shape (including rejecting a public key used as the server secret), not proven connectivity. Then sign in, wait for sync, request a real draft with **Ask AI**, review/save one task, and reload. Check a second signed-in device before relying on sync. If using resource context, sync the saved resource before requesting its assignment.
 
 Existing users can choose **Sign in to an existing account** on the welcome screen without creating guest data. Settings also provides sign-in, account creation, and **Send password reset email**. Add the exact recovery URL (locally `http://localhost:4173/?recovery=1`, or your HTTPS app origin with `?recovery=1`) to Supabase's allowed redirects and configure email delivery. Recovery links open the new-password form before profile/cloud loading; the form validates confirmation and reports expired-session/provider errors. This uses Supabase's [password recovery flow](https://supabase.com/docs/guides/auth/passwords). Local browser fixtures verify the UI; delivery and real recovery links still need a configured project check.
 
@@ -177,9 +221,9 @@ TikTok currently uses official video embeds; no TikTok developer account is need
 
 Five one-time milestones now improve the world: the first eligible habit, habit completions on three distinct days (no consecutive streak required), first independent practice, three distinct independent practice completions, and first completed goal. Each has its own story moment and scene change. These unlocks add no coin awards or spending requirements. Existing XP and Growth Coin amounts remain unchanged.
 
-State schema 4 and IndexedDB version 4 migrate existing saves automatically. Only milestones supported by saved reward evidence are reconstructed; balances, inventory, names, and historical records are retained. Backup files keep their version-1 envelope and accept state schemas 1, 2, 3, or 4. Future unknown schemas fail without clearing data.
+State schema, IndexedDB, and sync protocol 6 migrate versions 1–5 automatically. Only milestones supported by saved reward evidence are reconstructed; balances, inventory, names, notes, transcripts and historical records are retained. Backup v2 accepts supported earlier state schemas and v1 backup envelopes; unknown future schemas fail without clearing data.
 
-Deploy the updated Worker and frontend together: update the Worker first, then publish the rebuilt frontend. Sync requests and responses now require protocol 4. Version 4 adds recoverable habit schedules and personal fasting preferences; legacy saves initialize the preference as unspecified and retain their progress. Protocols 1–3 are rejected before replay, so an older Worker cannot silently strip the new fields. Previously earned focus-based lamp chapters are retained. Earlier activity totals remain available with unknown screen categories; migration never guesses what you were doing. Old frontends receive an update-required response, and new frontends reject old Worker responses before acknowledging pending changes. Export before rollout and retain the matching frontend/Worker pair for rollback; do not downgrade the storage schema.
+Deploy the protocol-6 Worker first, then publish the rebuilt frontend. Old frontends receive an update-required response; new frontends reject old Worker responses before acknowledging pending changes. Export before rollout and retain the matching frontend/Worker pair for rollback; do not downgrade storage. Earlier activity totals remain available with unknown screen categories; migration never guesses what you were doing.
 
 ## Account sync and privacy
 
@@ -265,7 +309,10 @@ Tests do not call paid AI or video APIs. Live provider credentials, deployed dat
 
 Frontend and API have separate Wrangler configurations. Nothing is deployed automatically.
 
-- Build the frontend, then deploy the root `wrangler.jsonc` when ready.
+- Apply the base SQL migration once to your active Supabase project; verify its RLS policies and service-only RPCs.
+- Deploy the protocol-6 API first. Rebuild the frontend with the published public Supabase URL/key and HTTPS API URL, then deploy the root `wrangler.jsonc` when ready.
+- Set Supabase Auth Site URL to the published frontend origin and allow that origin plus its `/?recovery=1` redirect. Configure and test confirmation/recovery email delivery. Signup confirmations use the current app path.
+- Public users get separate Supabase workspaces. AI/search global limits are shared across accounts; adjust them to actual provider quotas before inviting others.
 - Configure the API's `ALLOWED_ORIGIN` to the exact frontend origin.
 - Store API secrets using `wrangler secret put NAME --config worker/wrangler.jsonc`, not in committed configuration.
 - Package the API without publishing using `npx wrangler deploy --config worker/wrangler.jsonc --dry-run`.

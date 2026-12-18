@@ -86,10 +86,11 @@ test('library search and all expanded views remain usable on a narrow screen', a
   await page.getByLabel('Give it a name').fill('Drawing leaves');
   await page.getByLabel('Video link').fill('https://youtu.be/dQw4w9WgXcQ');
   await page.getByRole('button', { name: 'Save resource', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.getByLabel('My notes').fill('Look at the edges first.');
   await page.getByLabel('Search your library').fill('missing');
   await expect(page.getByRole('heading', { name: 'Nothing matches just yet.' })).toBeVisible();
-  await page.getByRole('button', { name: 'Clear search' }).click();
+  await page.getByRole('button', { name: 'Clear filters' }).click();
   await expect(page.getByLabel('My notes')).toHaveValue('Look at the edges first.');
   await page.getByRole('button', { name: /^Practice / }).click();
   await page.getByRole('button', { name: /^Library / }).click();

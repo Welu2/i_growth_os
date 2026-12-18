@@ -28,13 +28,14 @@ i-growth-os is a personal growth PWA that connects daily habits, deliberate lear
 - React, TypeScript, Vite, Tailwind, Lucide, Dexie, Zod, Supabase client, and `vite-plugin-pwa` are present.
 - `src/App.tsx` composes the four tabs; `src/features/` implements the user journeys. `src/domain/model.ts` owns validated state, commands, rewards, timers, and wallet rules.
 - `src/data/database.ts` owns transactional local persistence and the account outbox. `src/services/cloud.ts` implements sync and authenticated API calls.
-- `src/components/AnimatedMascot.tsx` contains SVG character art. `src/features/Companion.tsx` drives reactions and local story chapters. `src/app/useAutomaticActivity.ts` observes eligible in-app activity; state/database/sync protocol version 4 preserves earlier history.
+- `src/components/AnimatedMascot.tsx` contains SVG character art. `src/features/Companion.tsx` drives reactions and local story chapters. `src/app/useAutomaticActivity.ts` observes eligible in-app activity; state/database/sync protocol version 6 preserves earlier history.
+- Learn includes synced collection labels and local-only reviewed text/SRT/WebVTT imports. `src/domain/transcripts.ts` validates and searches supplied text; IndexedDB `sources` and backup v2 preserve it separately from account sync. Logout clears account transcripts. `src/domain/videoLearning.ts` validates reviewed curricula and citations; `worker/learning.ts` verifies metadata/ownership and generates answers/plans from explicitly approved excerpts. Never describe local word search or metadata as visual analysis. Optional Drive upload uses `drive.file`, memory-only tokens and direct browser uploads; files are not automatically RAG sources.
 - `worker/` contains the backend and optional YouTube search. `supabase/migrations/` contains owner access policies, CAS commits, and atomic AI budgets/concurrency leases.
 - The old mock data, payment vaults, and simulated AI service were removed. Do not reintroduce them as live behavior.
 - Commands: `npm run dev`, `npm run build`, `npm run lint`, `npm test`, `npm run check:worker`, `npm run test:e2e`, `npm run preview`.
 - Unit and PostgreSQL tests run with Vitest/PGlite; browser tests use Playwright against the production preview.
 - Read `README.md` before configuring services. No provider credentials are committed. Live external integrations still require setup and verification.
-- Do not edit `node_modules/` or generated `dist/` as source. The working directory has no Git metadata; do not assume commits or branches exist.
+- Do not edit `node_modules/` or generated `dist/` as source. Git metadata and an origin remote are present. Inspect the current branch and pending user work before committing or pushing.
 
 ## Architecture
 

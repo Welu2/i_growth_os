@@ -1,0 +1,9 @@
+.video-learning { margin-block: 1rem; min-width: 0; }
+.video-learning > details { padding: .8rem; border: 1px solid var(--control-line); border-radius: 1rem; }
+.video-learning summary { cursor: pointer; padding-block: .6rem; }
+.learning-source { padding: .9rem; border: 1px solid var(--control-line); border-radius: 1rem; min-width: 0; }
+.learning-source a, .draft blockquote a { overflow-wrap: anywhere; }
+.evidence-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .9rem; }
+.draft blockquote { margin: .75rem 0; padding: .65rem 1rem; border-left: 3px solid var(--accent); overflow-wrap: anywhere; }
+.draft .assignment-draft h4 { margin: 0; }
+.practice-task { scroll-margin-top: 6rem; }

@@ -14,6 +14,10 @@ beforeEach(async () => {
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 const command = (): Command => ({ id: crypto.randomUUID(), at: Date.now(), action: { type: 'goal.add', id: crypto.randomUUID(), title: 'Private goal' } });
 describe('account sync boundaries', () => {
+  it('discards private generated output if the account changes during a request', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { fixture.owner = 'user-b'; return Response.json({ privateAnswer: 'Only for user-a' }); }));
+    await expect(cloud.api('/learning/ask', { question: 'My private topic' }, undefined, undefined, 'user-a')).rejects.toThrow('account changed');
+  });
   it('never sends one account’s pending commands with another account’s token', async () => {
     await execute('user-a', command()); fixture.owner = 'user-b';
     const fetch = vi.fn(); vi.stubGlobal('fetch', fetch);
@@ -28,7 +32,7 @@ describe('account sync boundaries', () => {
   });
   it('does not recreate a cleared account when a sync response arrives late', async () => {
     const c = command(); await execute('user-a', c);
-    vi.stubGlobal('fetch', vi.fn(async () => { await clearOwner('user-a'); return Response.json({ protocol: 4, state: initialState(), revision: 1, accepted: [c.id], rejected: [] }); }));
+    vi.stubGlobal('fetch', vi.fn(async () => { await clearOwner('user-a'); return Response.json({ protocol: 6, state: initialState(), revision: 1, accepted: [c.id], rejected: [] }); }));
     await cloud.syncAccount('user-a');
     expect(await db.documents.get('user-a')).toBeUndefined(); expect(await db.outbox.count()).toBe(0);
   });
@@ -41,7 +45,7 @@ describe('account sync boundaries', () => {
   });
   it('rejects obsolete protocol responses without acknowledging pending work', async () => {
     const c = command(); await execute('user-a', c);
-    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ protocol: 3, state: initialState(), revision: 1, accepted: [c.id], rejected: [] })));
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ protocol: 4, state: initialState(), revision: 1, accepted: [c.id], rejected: [] })));
     await expect(cloud.syncAccount('user-a')).rejects.toThrow(); expect(await db.outbox.get(c.id)).toBeDefined();
   });
   it('checks the owner before queueing a purchase', async () => {

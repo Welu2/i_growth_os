@@ -1,0 +1,123 @@
+import { expect, test, type Page } from '@playwright/test';
+import { loadEnv } from 'vite';
+import { applyCommand, initialState, type Command } from '../../src/domain/model';
+import { zumbaStarter } from '../../src/domain/zumbaStarter';
+const publicConfig = loadEnv('production', process.cwd(), 'VITE_');
+const configured = Boolean(publicConfig.VITE_SUPABASE_URL && publicConfig.VITE_SUPABASE_ANON_KEY && publicConfig.VITE_API_URL);
+async function tab(page: Page, name: string) { await page.getByRole('button', { name, exact: true }).filter({ visible: true }).first().click(); }
+async function accountFixture(page: Page) {
+  const user = { id: '11111111-1111-4111-8111-111111111111', aud: 'authenticated', role: 'authenticated', email: 'ada@example.test', app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() };
+  const expiry = Math.floor(Date.now() / 1000) + 3600;
+  const token = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url') + '.' + Buffer.from(JSON.stringify({ sub: user.id, exp: expiry })).toString('base64url') + '.fixture';
+  const key = `sb-${new URL(publicConfig.VITE_SUPABASE_URL).hostname.split('.')[0]}-auth-token`;
+  await page.addInitScript(({ key, session }) => localStorage.setItem(key, JSON.stringify(session)), { key, session: { access_token: token, refresh_token: 'fixture-refresh', token_type: 'bearer', expires_in: 3600, expires_at: expiry, user } });
+  let state = applyCommand(initialState(), { id: crypto.randomUUID(), at: Date.now(), action: { type: 'onboard', profile: { name: 'Ada', companionName: 'Babu', companionType: 'panda', timezone: 'UTC' }, goal: 'Learn chess', habit: 'Review a move' } });
+  let revision = 1;
+  await page.route('**/auth/v1/**', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(user) }));
+  await page.route('**/sync', (route) => {
+    const { commands } = route.request().postDataJSON() as { commands: Command[] };
+    for (const command of commands) state = applyCommand(state, command);
+    return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ protocol: 6, state, revision: revision++, accepted: commands.map((command) => command.id), rejected: [] }) });
+  });
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Hey, Ada. Good to see you.' })).toBeVisible();
+  await tab(page, 'Learn');
+}
+
+async function openLearning(page: Page) { await page.getByRole('button', { name: 'Learn with videos', exact: true }).click(); return page.getByRole('dialog', { name: 'Learn with videos', exact: true }); }
+test('curated Zumba week saves in-app, fits daily time, survives offline reload and cannot duplicate rewards', async ({ page, context }) => {
+  await page.goto('/');
+  await page.getByLabel('What should we call you?').fill('Ada');
+  await page.getByLabel('One thing you want to grow toward').fill('Learn Zumba');
+  await page.getByLabel('A small daily habit to help you get there').fill('Practice a step');
+  await page.getByRole('button', { name: 'Meet your companion' }).click();
+  await page.getByRole('button', { name: 'Start growing' }).click(); await tab(page, 'Learn');
+  const dialog = await openLearning(page);
+  await expect(dialog.getByRole('button', { name: 'Find videos for my goal' })).toBeDisabled();
+  await dialog.getByRole('button', { name: 'Try curated Zumba starter' }).click();
+  await expect(dialog.getByText('Curated plan', { exact: true })).toBeVisible();
+  await expect(dialog.getByText('Total: 20 / 20 minutes including warm-up/cool-down.')).toHaveCount(7);
+  await dialog.getByLabel('Practice for day 1', { exact: true }).fill('Repeat one comfortable step and write what I learned.');
+  await dialog.getByRole('button', { name: 'Save reviewed curriculum' }).click();
+  await expect(dialog.getByRole('button', { name: 'Saved to Practice' })).toBeDisabled();
+  await dialog.getByRole('button', { name: 'Close dialog' }).click();
+  await expect(page.locator('.practice-task')).toHaveCount(7);
+  await expect(page.getByRole('button', { name: '0 Growth Coins. Open progress.' })).toBeVisible();
+  await page.getByRole('button', { name: 'Complete practice Day 1: Meet the basic steps', exact: true }).click();
+  await expect(page.getByRole('button', { name: '10 Growth Coins. Open progress.' })).toBeVisible();
+  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+  await context.setOffline(true); await page.reload(); await tab(page, 'Learn');
+  await openLearning(page); await dialog.getByRole('button', { name: 'Try curated Zumba starter' }).click();
+  await expect(dialog.getByRole('button', { name: 'Saved to Practice' })).toBeDisabled();
+  await page.setViewportSize({ width: 320, height: 850 });
+  await page.evaluate(() => { document.documentElement.style.fontSize = '24px'; });
+  expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+  await page.screenshot({ path: `test-results/video-learning-${test.info().project.name}.png` });
+  await dialog.getByRole('button', { name: 'Close dialog' }).click();
+  await expect(page.locator('.practice-task')).toHaveCount(7);
+  await expect(page.getByRole('button', { name: '10 Growth Coins. Open progress.' })).toBeVisible();
+});
+
+test('connected discovery requires sharing review, validates daily time edits, and saves a real draft contract', async ({ page }) => {
+  test.skip(!configured, 'Public configuration needed for simulated account.');
+  const { evidence, draft } = zumbaStarter(); let generations = 0;
+  await page.route('**/learning/discover', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ evidence: evidence.slice(0, 1) }) }));
+  await page.route('**/learning/plan', (route) => {
+    generations++; const input = route.request().postDataJSON();
+    expect(input.options.days).toBe(1); expect(input.evidence).toHaveLength(1); expect(route.request().headers().authorization).toMatch(/^Bearer /);
+    return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ draft: { ...draft, lessons: draft.lessons.slice(0, 1) }, model: 'fixture-model' }) });
+  });
+  await accountFixture(page); const dialog = await openLearning(page);
+  await dialog.getByLabel('Number of days').selectOption('1');
+  await dialog.getByRole('button', { name: 'Find videos for my goal' }).click();
+  await dialog.getByLabel(`Choose ${evidence[0].title}`, { exact: true }).check();
+  await expect(dialog.getByRole('button', { name: 'Generate my video plan' })).toBeDisabled(); expect(generations).toBe(0);
+  await dialog.getByLabel('Share these reviewed excerpts with the AI provider for this request').check();
+  await dialog.getByRole('button', { name: 'Generate my video plan' }).click();
+  await expect(dialog.getByText('AI response', { exact: true })).toBeVisible();
+  await dialog.getByLabel('Practice minutes for day 1', { exact: true }).fill('10');
+  await expect(dialog.getByRole('button', { name: 'Save reviewed curriculum' })).toBeDisabled();
+  await dialog.getByLabel('Practice minutes for day 1', { exact: true }).fill('2');
+  await dialog.getByRole('button', { name: 'Save reviewed curriculum' }).click();
+  await expect(dialog.getByRole('button', { name: 'Saved to Practice' })).toBeDisabled();
+  await dialog.getByRole('button', { name: 'Close dialog' }).click();
+  await expect(page.locator('.practice-task')).toHaveCount(1); expect(generations).toBe(1);
+});
+
+test('saved transcript questions show checked quotations without sharing other notes', async ({ page }) => {
+  test.skip(!configured, 'Public configuration needed for simulated account.');
+  await page.route('**/learning/ask', (route) => {
+    const input = route.request().postDataJSON(); const source = input.evidence[0];
+    expect(JSON.stringify(input)).not.toContain('PRIVATE NOTES');
+    return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ answer: { status: 'answered', claims: [{ text: 'The lesson introduces salsa.', citations: [{ evidenceId: source.id, quote: 'This lesson introduces salsa.' }] }] }, model: 'fixture' }) });
+  });
+  await accountFixture(page); await page.getByRole('button', { name: /^Library / }).click();
+  await page.getByRole('button', { name: 'Save a resource', exact: true }).click();
+  await page.getByLabel('Give it a name').fill('Salsa source'); await page.getByLabel('Video link').fill('https://youtu.be/uiHImRyj8F4');
+  await page.getByRole('button', { name: 'Save resource', exact: true }).click(); await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.getByLabel('My notes').fill('PRIVATE NOTES'); await page.getByRole('button', { name: 'Save notes', exact: true }).click();
+  await expect(page.getByText('Notes saved.', { exact: true })).toBeVisible();
+  await page.getByText('Transcript and local search', { exact: true }).click(); await page.getByRole('button', { name: 'Add transcript', exact: true }).click();
+  await page.getByLabel('Transcript text', { exact: true }).fill('This lesson introduces salsa. Try a small basic pattern.');
+  await page.getByRole('button', { name: 'Preview transcript' }).click(); await page.getByLabel('I may use this text and want to save it locally.').check();
+  await page.getByRole('button', { name: 'Save local transcript', exact: true }).click(); await expect(page.getByRole('dialog')).toHaveCount(0);
+  const dialog = await openLearning(page); await dialog.getByText('Use my saved transcripts', { exact: true }).click();
+  await dialog.getByLabel('What would you like to do?').selectOption('ask'); await dialog.getByLabel('Your question').fill('What does the lesson say about salsa?');
+  await dialog.getByLabel('Salsa source', { exact: true }).check(); await dialog.getByRole('button', { name: 'Review transcript excerpts' }).click();
+  await dialog.getByLabel('Share these reviewed excerpts with the AI provider for this request').check();
+  await dialog.getByRole('button', { name: 'Ask about these excerpts' }).click();
+  await expect(dialog.getByRole('heading', { name: 'Answer from your selected sources' })).toBeVisible();
+  await expect(dialog.locator('.draft blockquote')).toContainText('This lesson introduces salsa.');
+});
+
+test('cancelled discovery cannot replace a changed goal', async ({ page }) => {
+  test.skip(!configured, 'Public configuration needed for simulated account.');
+  let release: (() => void) | undefined; const { evidence } = zumbaStarter();
+  await page.route('**/learning/discover', async (route) => { await new Promise<void>((resolve) => { release = resolve; }); await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ evidence }) }).catch(() => undefined); });
+  await accountFixture(page); const dialog = await openLearning(page);
+  await dialog.getByRole('button', { name: 'Find videos for my goal' }).click();
+  await expect.poll(() => Boolean(release)).toBe(true); await dialog.getByRole('button', { name: 'Cancel request' }).click();
+  await dialog.getByLabel('Learning goal', { exact: true }).fill('Learn watercolor'); release?.();
+  await expect(dialog.getByLabel('Learning goal', { exact: true })).toHaveValue('Learn watercolor');
+  await expect(dialog.getByRole('heading', { name: 'Choose your videos' })).toHaveCount(0);
+});

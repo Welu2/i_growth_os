@@ -4,6 +4,7 @@ import { Modal } from '../components/Modal';
 import { CompanionScene } from '../components/CompanionScene';
 import { level, totalXp, type GrowthState } from '../domain/model';
 import { STORY } from '../domain/story';
+import { nextGardenMilestone } from '../domain/dailyLoop';
 
 export function Companion({ state, pending = false, onHome }: { state: GrowthState; pending?: boolean; onHome: () => void }) {
   const [daylight, setDaylight] = useState(false);
@@ -18,6 +19,7 @@ export function Companion({ state, pending = false, onHome }: { state: GrowthSta
   const type = state.profile?.companionType ?? 'panda';
   const plant = type === 'seedling';
   const unlocked = state.story.map((s) => s.id);
+  const nextMilestone = nextGardenMilestone(state);
   const latest = STORY.find((s) => s.id === state.story.at(-1)?.id);
   useEffect(() => {
     const update = () => {
@@ -44,6 +46,7 @@ export function Companion({ state, pending = false, onHome }: { state: GrowthSta
     {celebrate && <div className="win-burst" aria-hidden="true">{Array.from({ length: 12 }, (_, i) => <i key={i} style={{ '--piece': i } as import('react').CSSProperties} />)}</div>}
     <div className="world-dock"><div className="companion-actions"><button className="subtle-button" onClick={() => setOpen(true)}><BookOpen size={16} /> Our story</button><button className="subtle-button" onClick={onHome}><House size={16} /> Our home</button><button className="icon-button" aria-label="Say hello" onClick={() => setGreeting('hello')}><Heart size={18} /></button></div><span className="level-badge">Lv. {level(state)}</span></div>
     <div className="world-progress"><div className="xp-label"><span>{xp % 150} / 150 XP</span><strong>{latest ? plant ? latest.plant : latest.animal : 'A place to begin'}</strong></div><progress max={150} value={xp % 150} aria-label="Progress to next companion level" /></div>
+    <div className="garden-next" aria-label="Next garden milestone">{nextMilestone ? <><span className="small">Growing next</span><strong>{plant ? nextMilestone.chapter.plant : nextMilestone.chapter.animal}</strong><p>{nextMilestone.chapter.next}. {nextMilestone.value} / {nextMilestone.target} {nextMilestone.unit}.</p><progress max={nextMilestone.target} value={nextMilestone.value} aria-label={`Progress toward ${nextMilestone.chapter.title}`} /><span className="small">{nextMilestone.chapter.id === 'rhythm' ? 'Different days count, even with breaks between them.' : 'Every unlocked change is yours to keep.'}</span></> : <><strong>Your garden tells your story.</strong><p>All five story moments are yours. New steps still grow your companion’s XP.</p></>}</div>
     {pending && <span className="small world-pending">Recent progress is pending account sync.</span>}
     {open && <Modal title={`Our story · ${state.profile?.companionName}`} onClose={() => setOpen(false)}><p>A life built from the things you practice. Your progress stays here when you rest.</p><div className="story-timeline">{STORY.map((chapter, i) => {
       const earned = state.story.find((s) => s.id === chapter.id);
