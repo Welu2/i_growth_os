@@ -27,7 +27,7 @@ async function accountFixture(page: Page) {
 
 async function openLearning(page: Page) { await page.getByRole('button', { name: 'Learn with videos', exact: true }).click(); return page.getByRole('dialog', { name: 'Learn with videos', exact: true }); }
 
-test('search results preview videos inline, keep selection, and stop previous players', async ({ page, context }) => {
+test('video feed autoplays muted on scroll, stops hidden players and respects reduced motion', async ({ page, context }) => {
   test.skip(!configured, 'Public configuration needed for simulated account.');
   const hosting = JSON.parse(readFileSync('vercel.json', 'utf8')) as { headers: { headers: { key: string; value: string }[] }[] };
   const policy = hosting.headers.flatMap((entry) => entry.headers).find((header) => header.key === 'Content-Security-Policy')!.value;
@@ -40,36 +40,56 @@ test('search results preview videos inline, keep selection, and stop previous pl
     await route.fulfill({ response, headers: { ...response.headers(), 'content-security-policy': localPolicy } });
   });
   const { evidence } = zumbaStarter();
-  await page.route('**/learning/discover', (route) => route.fulfill({ json: { evidence: evidence.slice(0, 2) } }));
+  await page.route('**/learning/discover', (route) => route.fulfill({ json: { evidence: evidence } }));
   await page.route('https://i.ytimg.com/**', (route) => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="480" height="360"><rect width="480" height="360" fill="#494d35"/><circle cx="240" cy="160" r="90" fill="#747b4d"/></svg>' }));
   await page.route('https://www.youtube-nocookie.com/embed/**', (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><html><body style="background:#151515;color:white">Video player fixture</body></html>' }));
+  await page.route('https://www.youtube.com/iframe_api', (route) => route.fulfill({ contentType: 'text/javascript', body: `
+    window.previewCalls = [];
+    window.YT = { Player: class {
+      constructor(iframe, options) { this.id = new URL(iframe.src).pathname.split('/').pop(); this.iframe = iframe; this.options = options; queueMicrotask(() => options.events.onReady({target: this})); }
+      mute() { window.previewCalls.push(['mute', this.id]); }
+      playVideo() { window.previewCalls.push(['play', this.id]); if (window.blockPreview) this.options.events.onAutoplayBlocked?.(); }
+      destroy() { window.previewCalls.push(['destroy', this.id]); this.iframe.remove(); }
+    } }; window.onYouTubeIframeAPIReady();
+  ` }));
   await accountFixture(page); const dialog = await openLearning(page);
+  expect((await dialog.boundingBox())!.width).toBe(page.viewportSize()!.width);
   await dialog.getByRole('button', { name: 'Find videos for my goal' }).click();
   const cards = dialog.locator('.learning-video-card');
-  await expect(cards).toHaveCount(2);
-  await expect(cards.first().locator('img')).toHaveAttribute('src', `https://i.ytimg.com/vi/${evidence[0].id}/hqdefault.jpg`);
-  await cards.first().scrollIntoViewIfNeeded();
-  await expect.poll(() => cards.first().locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
-  await expect(dialog.locator('iframe')).toHaveCount(0);
+  await expect(cards).toHaveCount(3);
+  const media = (index: number) => cards.nth(index).locator('.learning-video-media');
+  await media(0).evaluate((element) => element.scrollIntoView({ block: 'center' }));
+  await expect(dialog.locator('iframe')).toHaveCount(1);
+  await expect(dialog.locator('iframe')).toHaveAttribute('title', `Preview: ${evidence[0].title}`);
+  await expect.poll(() => page.evaluate(() => (window as Window & { previewCalls: string[][] }).previewCalls?.slice(0, 2))).toEqual([['mute', evidence[0].id], ['play', evidence[0].id]]);
+  await expect(dialog.getByLabel('Autoplay previews')).toBeChecked();
   await dialog.getByLabel(`Choose ${evidence[0].title}`, { exact: true }).check();
-  await dialog.getByRole('button', { name: `Watch here: ${evidence[0].title}`, exact: true }).click();
-  await expect(dialog.locator('iframe')).toHaveAttribute('src', `https://www.youtube-nocookie.com/embed/${evidence[0].id}?playsinline=1`);
-  await expect(dialog.getByLabel(`Choose ${evidence[0].title}`, { exact: true })).toBeChecked();
-  await dialog.getByRole('button', { name: `Watch here: ${evidence[1].title}`, exact: true }).click();
+  await page.screenshot({ path: `test-results/video-feed-${test.info().project.name}.png` });
+  await page.setViewportSize({ width: 390, height: 850 });
+  await media(1).evaluate((element) => element.scrollIntoView({ block: 'center' }));
   await expect(dialog.locator('iframe')).toHaveCount(1);
   await expect(dialog.locator('iframe')).toHaveAttribute('title', `Preview: ${evidence[1].title}`);
-  expect(context.pages()).toHaveLength(1);
-  await dialog.getByRole('button', { name: 'Close preview', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => (window as Window & { previewCalls: string[][] }).previewCalls)).toContainEqual(['destroy', evidence[0].id]);
+  await expect(dialog.getByLabel(`Choose ${evidence[0].title}`, { exact: true })).toBeChecked();
+  await page.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, value: true }); document.dispatchEvent(new Event('visibilitychange')); });
   await expect(dialog.locator('iframe')).toHaveCount(0);
-  await expect(dialog.getByRole('button', { name: `Watch here: ${evidence[1].title}`, exact: true })).toBeFocused();
-  await cards.first().scrollIntoViewIfNeeded();
-  await page.screenshot({ path: `test-results/inline-video-normal-${test.info().project.name}.png` });
+  await page.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, value: false }); document.dispatchEvent(new Event('visibilitychange')); });
+  await expect(dialog.locator('iframe')).toHaveCount(1);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(dialog.getByLabel('Autoplay previews')).not.toBeChecked();
+  await expect(dialog.locator('iframe')).toHaveCount(0);
+  await media(2).evaluate((element) => element.scrollIntoView({ block: 'center' }));
+  await expect(cards.nth(2).locator('img')).toHaveAttribute('src', `https://i.ytimg.com/vi/${evidence[2].id}/hqdefault.jpg`);
+  await expect.poll(() => cards.nth(2).locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+  await page.evaluate(() => { (window as Window & { blockPreview: boolean }).blockPreview = true; });
+  await dialog.getByRole('button', { name: `Play preview: ${evidence[2].title}`, exact: true }).click();
+  await expect(dialog.getByText('Tap Play in the video to start. Your browser paused autoplay.')).toBeVisible();
+  expect(context.pages()).toHaveLength(1);
   await page.setViewportSize({ width: 320, height: 850 });
   await page.evaluate(() => { document.documentElement.style.fontSize = '24px'; });
-  await cards.first().scrollIntoViewIfNeeded();
+  await media(2).evaluate((element) => element.scrollIntoView({ block: 'center' }));
   expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
-  await page.screenshot({ path: `test-results/inline-video-${test.info().project.name}.png` });
-  await dialog.getByRole('button', { name: `Watch here: ${evidence[0].title}`, exact: true }).click();
+  await page.screenshot({ path: `test-results/video-feed-large-text-${test.info().project.name}.png` });
   await dialog.getByRole('button', { name: 'Close dialog' }).click();
   await expect(page.locator('iframe')).toHaveCount(0);
   await expect(page.getByRole('button', { name: '0 Growth Coins. Open progress.' })).toBeVisible();

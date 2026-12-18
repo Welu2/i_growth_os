@@ -3,22 +3,8 @@ import type { GrowthController } from '../app/useGrowth';
 import { parseVideo, type GrowthState } from '../domain/model';
 import { playbackInterval, type PlaybackSample } from '../domain/playback';
 
-type Player = { getCurrentTime: () => number; getPlayerState: () => number; getPlaybackRate: () => number; destroy: () => void };
-type Youtube = { Player: new (element: HTMLIFrameElement, options: { events: { onReady: () => void; onError: () => void } }) => Player };
-const youtubeWindow = window as Window & { YT?: Youtube; onYouTubeIframeAPIReady?: () => void };
-let youtubeLoading: Promise<Youtube> | undefined;
-function loadYoutube(): Promise<Youtube> {
-  if (youtubeWindow.YT?.Player) return Promise.resolve(youtubeWindow.YT);
-  if (youtubeLoading) return youtubeLoading;
-  youtubeLoading = new Promise<Youtube>((resolve, reject) => {
-    const script = document.createElement('script');
-    const fail = () => { clearTimeout(timer); script.remove(); reject(new Error('Player measurements unavailable.')); };
-    const timer = setTimeout(fail, 15_000);
-    youtubeWindow.onYouTubeIframeAPIReady = () => { clearTimeout(timer); if (youtubeWindow.YT) resolve(youtubeWindow.YT); else fail(); };
-    script.src = 'https://www.youtube.com/iframe_api'; script.onerror = fail; document.head.append(script);
-  }).catch((error: unknown) => { youtubeLoading = undefined; throw error; });
-  return youtubeLoading;
-}
+import { loadYoutube, type YoutubePlayer as Player } from '../services/youtubePlayer';
+
 export function VideoPlayer({ resource, app }: { resource: GrowthState['resources'][number]; app: GrowthController }) {
   const container = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState('Waiting for player measurements.');
