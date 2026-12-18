@@ -1,12 +1,12 @@
-import { searchInput, searchYoutube } from './youtube';
-import { backendKeyReady } from './supabase';
+import { searchInput, searchYoutube } from './youtube.js';
+import { backendKeyReady } from './supabase.js';
 import { z } from 'zod';
-import { applyCommand, assistantRequest, commandSchema, draftSchema, initialState, persistedStateSchema as stateSchema } from '../src/domain/model';
+import { applyCommand, assistantRequest, commandSchema, draftSchema, initialState, persistedStateSchema as stateSchema } from '../src/domain/model.js';
 
-export type { Env } from './platform';
-import { type Env, HttpError, json, boundedJson, supabase, authenticate, reserve } from './platform';
-import { generateJson } from './generation';
-import { discoverLearning, generateLearning, answerLearning } from './learning';
+export type { Env } from './platform.js';
+import { type Env, HttpError, json, boundedJson, supabase, authenticate, reserve } from './platform.js';
+import { generateJson } from './generation.js';
+import { discoverLearning, generateLearning, answerLearning } from './learning.js';
 
 async function sync(request: Request, env: Env, user: string) {
   const body = await boundedJson(request);

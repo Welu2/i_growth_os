@@ -1,9 +1,9 @@
 import { z } from 'zod';
-import { MAX_LEARNING_DAYS, learningOptions, learningRequest, questionRequest, validateCurriculum, validateAnswer, type LearningEvidence } from '../src/domain/videoLearning';
-import { persistedStateSchema, parseVideo } from '../src/domain/model';
-import { durationSeconds } from './youtube';
-import { boundedJson, HttpError, json, reserve, supabase, type Env } from './platform';
-import { generateJson } from './generation';
+import { MAX_LEARNING_DAYS, learningOptions, learningRequest, questionRequest, validateCurriculum, validateAnswer, type LearningEvidence } from '../src/domain/videoLearning.js';
+import { persistedStateSchema, parseVideo } from '../src/domain/model.js';
+import { durationSeconds } from './youtube.js';
+import { boundedJson, HttpError, json, reserve, supabase, type Env } from './platform.js';
+import { generateJson } from './generation.js';
 
 const youtubeId = z.string().regex(/^[\w-]{11}$/);
 const signalFor = (request: Request) => AbortSignal.any([request.signal, AbortSignal.timeout(10000)]);

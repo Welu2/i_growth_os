@@ -29,12 +29,18 @@ export async function api(path: string, body?: unknown, signal?: AbortSignal, me
     headers: { Authorization: `Bearer ${data.session.access_token}`, 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body), cache: 'no-store',
   });
-  const json = await response.json() as { error?: string };
+  // Hosting failures can return plain text or HTML before our API handler runs.
+  // Never expose those bodies (or a JSON parser error) as account feedback.
+  const json: unknown = await response.json().catch(() => undefined);
   if (expectedOwner) {
     const current = await auth.auth.getSession();
     if (current.data.session?.user.id !== expectedOwner) throw new Error('The active account changed. Reopen this feature in its own workspace.');
   }
-  if (!response.ok) throw new Error(json.error ?? 'The connected service is unavailable. Please try again.');
+  if (!response.ok) {
+    const message = json && typeof json === 'object' && 'error' in json && typeof json.error === 'string' ? json.error : undefined;
+    throw new Error(message ?? `The account service is unavailable (HTTP ${response.status}). Your saved progress has not been replaced. Please retry shortly.`);
+  }
+  if (!json || typeof json !== 'object') throw new Error('The account service returned an unexpected response. Your saved progress has not been replaced. Please retry shortly.');
   return json;
 }
 const syncResult = z.object({ protocol: z.literal(7), state: stateSchema, revision: z.number().int(), accepted: z.array(z.string()), rejected: z.array(z.object({ id: z.string(), error: z.string() })) });

@@ -15,6 +15,23 @@ beforeEach(async () => {
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 const command = (): Command => ({ id: crypto.randomUUID(), at: Date.now(), action: { type: 'goal.add', id: crypto.randomUUID(), title: 'Private goal' } });
 describe('account sync boundaries', () => {
+  it.each([
+    [500, 'A server error has occurred\nFUNCTION_INVOCATION_FAILED'],
+    [502, '<html>Bad gateway</html>'],
+    [200, '<html>Wrong route: application shell</html>'],
+    [200, 'null'],
+  ])('keeps pending progress when sync returns an invalid response (%s)', async (status, body) => {
+    const c = command(); await execute('user-a', c);
+    const before = await db.documents.get('user-a');
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(body, { status })));
+    await expect(cloud.syncAccount('user-a')).rejects.toThrow('Your saved progress has not been replaced');
+    expect(await db.documents.get('user-a')).toEqual(before);
+    expect(await db.outbox.get(c.id)).toBeDefined();
+  });
+  it('preserves useful JSON service errors', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ error: 'Your session expired. Sign in again.' }, { status: 401 })));
+    await expect(cloud.api('/sync', {})).rejects.toThrow('Your session expired');
+  });
   it('discards private generated output if the account changes during a request', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => { fixture.owner = 'user-b'; return Response.json({ privateAnswer: 'Only for user-a' }); }));
     await expect(cloud.api('/learning/ask', { question: 'My private topic' }, undefined, undefined, 'user-a')).rejects.toThrow('account changed');

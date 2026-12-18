@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { HttpError, positiveLimit, reserve, supabase, type Env } from './platform';
+import { HttpError, positiveLimit, reserve, supabase, type Env } from './platform.js';
 
 /** All AI routes share the same atomic allowance and expiring concurrency lease. */
 export async function generateJson(request: Request, env: Env, user: string, instruction: string, context: unknown, schema: unknown, maxOutputTokens = 5000): Promise<unknown> {

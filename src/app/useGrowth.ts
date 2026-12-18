@@ -67,7 +67,7 @@ export function useGrowth(context: ActivityContext) {
   const sync = useCallback(async () => {
     if (owner === 'guest' || !navigator.onLine) return;
     setSyncing(true);
-    try { await syncAccount(owner); } catch (e) { if (activeOwner.current === owner) setError(e instanceof Error ? e.message : 'Sync failed. Changes remain saved on this device.'); }
+    try { await syncAccount(owner); if (activeOwner.current === owner) setError(''); } catch (e) { if (activeOwner.current === owner) setError(e instanceof Error ? e.message : 'Sync failed. Changes remain saved on this device.'); }
     finally { if (activeOwner.current === owner) setSyncing(false); }
   }, [owner]);
   useEffect(() => {

@@ -1,4 +1,4 @@
-import type { GrowthState } from './model';
+import type { GrowthState } from './model.js';
 
 export const STORY = [
   { id: 'begin', title: 'A place to begin', next: 'Complete a daily habit', animal: 'A home of your own', plant: 'The first new leaf', text: 'That first small action made a place for something new. There is room here to try, to rest, and to begin again.', after: 'The first step is behind you. Your little corner is starting to feel like home.' },

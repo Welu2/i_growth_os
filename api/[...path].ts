@@ -1,5 +1,5 @@
-import backend from '../worker/index';
-import type { Env } from '../worker/platform';
+import backend from '../worker/index.js';
+import type { Env } from '../worker/platform.js';
 
 /** Same authenticated backend on Vercel; only explicitly named server variables are passed. */
 export default {

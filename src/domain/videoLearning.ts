@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { Transcript } from './transcripts';
+import type { Transcript } from './transcripts.js';
 
 export const MAX_LEARNING_DAYS = 30;
 

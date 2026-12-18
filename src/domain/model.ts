@@ -1,7 +1,7 @@
 import { z } from 'zod';
-import { savedCurriculumSchema } from './videoLearning';
-import { reconcileStory } from './story';
-import { ACTIVITY_CONTEXTS, emptyActivity } from './activity';
+import { savedCurriculumSchema } from './videoLearning.js';
+import { reconcileStory } from './story.js';
+import { ACTIVITY_CONTEXTS, emptyActivity } from './activity.js';
 
 export const id = z.string().uuid();
 const title = z.string().trim().min(1).max(160);

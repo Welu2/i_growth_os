@@ -4,6 +4,41 @@ import { initialState } from '../../src/domain/model';
 const publicConfig = loadEnv('production', process.cwd(), 'VITE_');
 const configured = Boolean(publicConfig.VITE_SUPABASE_URL && publicConfig.VITE_SUPABASE_ANON_KEY && publicConfig.VITE_API_URL);
 
+test('existing account can sign in and safely retry a plain-text hosting failure', async ({ page }) => {
+  test.skip(!configured, 'Public auth configuration required for simulated requests.');
+  const user = { id: '11111111-1111-4111-8111-111111111111', aud: 'authenticated', role: 'authenticated', email: 'ada@example.test', app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() };
+  const expiry = Math.floor(Date.now() / 1000) + 3600;
+  const token = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url') + '.' + Buffer.from(JSON.stringify({ sub: user.id, exp: expiry })).toString('base64url') + '.fixture';
+  let recovered = false;
+  await page.route('**/auth/v1/**', async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith('/settings')) return route.fulfill({ json: { mailer_autoconfirm: true, external: { email: true } } });
+    if (path.endsWith('/signup')) return route.fulfill({ status: 422, headers: { 'x-supabase-api-version': '2024-01-01', 'access-control-expose-headers': 'x-supabase-api-version' }, json: { code: 'user_already_exists', msg: 'User already registered' } });
+    if (path.endsWith('/token')) return route.fulfill({ json: { access_token: token, refresh_token: 'fixture-refresh', token_type: 'bearer', expires_in: 3600, expires_at: expiry, user } });
+    throw new Error(`Unexpected auth request: ${path}`);
+  });
+  await page.route('**/sync', (route) => recovered
+    ? route.fulfill({ json: { protocol: 7, state: initialState(), revision: 0, accepted: [], rejected: [] } })
+    : route.fulfill({ status: 500, contentType: 'text/plain', body: 'A server error has occurred\nFUNCTION_INVOCATION_FAILED' }));
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Create account', exact: true }).click();
+  await page.getByLabel('Email', { exact: true }).fill('ada@example.test');
+  await page.getByLabel('Password', { exact: true }).fill('test-password-123');
+  await page.getByLabel('Confirm password', { exact: true }).fill('test-password-123');
+  await page.getByRole('button', { name: 'Create account', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('An account already uses this email');
+  await page.getByRole('button', { name: 'Back to sign in' }).click();
+  await page.getByLabel('Password', { exact: true }).fill('test-password-123');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('account service is unavailable (HTTP 500)');
+  await expect(page.getByLabel('What should we call you?')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible();
+  recovered = true;
+  await page.getByRole('button', { name: 'Retry connection' }).click();
+  await expect(page.getByLabel('What should we call you?')).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
 test('welcome makes account and guest choices explicit on a narrow phone', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 850 });
   await page.goto('/');
