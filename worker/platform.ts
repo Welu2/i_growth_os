@@ -24,7 +24,10 @@ export async function boundedJson(request: Request): Promise<unknown> {
   try { return JSON.parse(new TextDecoder().decode(data)); } catch { throw new HttpError(400, 'Invalid JSON.'); }
 }
 export async function supabase(env: Env, path: string, method = 'GET', body?: unknown): Promise<unknown> {
-  const response = await fetch(`${env.SUPABASE_URL.replace(/\/$/, '')}${path}`, { method, headers: adminHeaders(env.SUPABASE_SERVICE_ROLE_KEY), body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(10_000) });
+  let response: Response;
+  try {
+    response = await fetch(`${env.SUPABASE_URL.replace(/\/$/, '')}${path}`, { method, headers: adminHeaders(env.SUPABASE_SERVICE_ROLE_KEY), body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(10_000), redirect: 'manual' });
+  } catch { throw new HttpError(503, 'Account storage could not be reached. Your local changes are safe. Retry Sync now when connected.'); }
   if (!response.ok) throw new HttpError(503, 'Account storage is temporarily unavailable. Your local changes are safe.');
   if (response.status === 204) return null;
   return response.json();
@@ -32,8 +35,12 @@ export async function supabase(env: Env, path: string, method = 'GET', body?: un
 export async function authenticate(request: Request, env: Env): Promise<string> {
   const token = request.headers.get('authorization');
   if (!token?.startsWith('Bearer ') || token.length > 8192) throw new HttpError(401, 'Sign in to continue.');
-  const response = await fetch(`${env.SUPABASE_URL.replace(/\/$/, '')}/auth/v1/user`, { headers: { apikey: env.SUPABASE_SERVICE_ROLE_KEY, Authorization: token }, signal: AbortSignal.timeout(10_000) });
-  if (!response.ok) throw new HttpError(401, 'Your session expired. Sign in again; local changes are retained.');
+  let response: Response;
+  try {
+    response = await fetch(`${env.SUPABASE_URL.replace(/\/$/, '')}/auth/v1/user`, { headers: { apikey: env.SUPABASE_SERVICE_ROLE_KEY, Authorization: token }, signal: AbortSignal.timeout(10_000), redirect: 'manual' });
+  } catch { throw new HttpError(503, 'Sign-in verification could not be reached. Try again when connected; your local changes are safe.'); }
+  if (response.status === 401 || response.status === 403) throw new HttpError(401, 'Your session expired. Sign in again; local changes are retained.');
+  if (!response.ok) throw new HttpError(503, 'Sign-in verification is temporarily unavailable. Try again shortly; your local changes are safe.');
   return z.object({ id: z.string().uuid() }).parse(await response.json()).id;
 }
 export async function reserve(env: Env, user: string, kind: string, userLimit: number, globalLimit: number) {

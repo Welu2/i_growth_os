@@ -11,7 +11,8 @@ async function youtube(env: Env, path: string, params: Record<string, string>, r
   if (!env.YOUTUBE_API_KEY) throw new HttpError(503, 'YouTube discovery is not configured. Use imported transcripts instead.');
   const url = new URL(`https://www.googleapis.com/youtube/v3/${path}`);
   for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
-  const response = await fetch(url, { headers: { 'x-goog-api-key': env.YOUTUBE_API_KEY }, signal: signalFor(request), redirect: 'error' });
+  // Manual mode works with this Worker compatibility date and never forwards the key on redirects.
+  const response = await fetch(url, { headers: { 'x-goog-api-key': env.YOUTUBE_API_KEY }, signal: signalFor(request), redirect: 'manual' });
   if (!response.ok) throw new HttpError(response.status === 429 ? 429 : 503, 'YouTube is unavailable or at its quota. Your saved library is still available.');
   return response.json();
 }

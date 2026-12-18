@@ -21,6 +21,30 @@ function mockServices({ quota = true, draft = { title: 'Start small', message: '
   vi.stubGlobal('fetch', fetcher); return fetcher;
 }
 describe('backend boundaries', () => {
+  it('keeps authentication outages distinct from invalid sessions and never calls AI', async () => {
+    for (const failure of [new Response(null, { status: 503 }), new TypeError('Private network diagnostic')]) {
+      const fetcher = vi.fn(async () => { if (failure instanceof Error) throw failure; return failure; });
+      vi.stubGlobal('fetch', fetcher);
+      const response = await worker.fetch(request('/assistant', { topic: 'Drawing', minutes: 15, mode: 'next-step' }), env);
+      expect(response.status).toBe(503);
+      const body = await response.text();
+      expect(body).not.toContain('expired'); expect(body).not.toContain('Private');
+      expect(fetcher).toHaveBeenCalledTimes(1);
+    }
+  });
+  it('preserves a failed storage request without automatically repeating a mutation', async () => {
+    const fetcher = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      expect(init?.redirect).toBe('manual');
+      if (String(input).endsWith('/auth/v1/user')) return Response.json({ id: user });
+      throw new TypeError('Private storage diagnostic');
+    });
+    vi.stubGlobal('fetch', fetcher);
+    const response = await worker.fetch(request('/sync', { commands: [] }), env);
+    expect(response.status).toBe(503);
+    const body = await response.text();
+    expect(body).toContain('Retry Sync now'); expect(body).not.toContain('Private');
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
   it('rejects wrong origins and missing authorization before provider calls', async () => {
     const fetcher = mockServices();
     expect((await worker.fetch(request('/assistant', {}, { Origin: 'https://evil.example' }), env)).status).toBe(403);

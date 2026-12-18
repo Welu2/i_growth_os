@@ -6,7 +6,7 @@ A personal growth PWA with daily habits, automatic in-app activity estimates, an
 
 The app includes video curricula, a curated twenty-minute daily Zumba starter, cited answers from reviewed transcripts, and optional personal Drive video upload. Build, lint, Worker types, 150 unit/database/backend tests and all 72 desktop/phone browser checks pass; see [the verification record](IMPLEMENTATION_PLAN.md#proposed-extension-video-rag-and-optional-curricula) for browser results and limitations.
 
-On 18 December 2026, real Supabase password sign-in, session refresh and invalid-token rejection passed using a temporary account that was removed. Public Auth, Gemini model metadata and a YouTube lookup respond successfully. **Account sync and authenticated AI are still blocked by the missing base SQL tables/RPCs.** Apply [the migration](supabase/migrations/202610130001_growth.sql), then run `npm run check:services` and the documented live checks. A correctly formatted server secret alone is insufficient. Confirmation/recovery email delivery remains untested. Drive also needs `VITE_GOOGLE_DRIVE_CLIENT_ID`; its UI/service tests use fixtures. Nothing has been deployed.
+On 18 December 2026, real Supabase sign-in, session refresh, invalid-token rejection, YouTube discovery, and cross-account resource/database isolation passed. Required Growth tables and RPCs are now present. Discovery was fixed to reject redirects without using an unsupported Worker redirect mode. The configured Gemini model was replaced after generation returned 404; a direct structured generation request now passes. **The complete cited-answer and curriculum-save flow is not yet verified:** the latest retry stopped at a sync HTTP 503 after about ten seconds. Temporary test accounts were removed. Confirmation/recovery email, real Drive consent/upload, and physical-phone checks remain unverified. Nothing has been deployed.
 
 ## Setup checklist for this version
 
@@ -42,6 +42,8 @@ Open **Learn → Learn with videos**. The default goal is beginner Zumba for **2
 Connected users can choose a goal, level, language and daily budget, then **Find videos for my goal**. The backend checks public YouTube metadata and actual runtimes; longer videos are explicitly usable in portions. Select videos, review exactly which titles/descriptions will be shared, consent, and generate an editable plan. Source metadata is rechecked before generation. Alternatively, select up to five saved YouTube/TikTok transcripts for locally retrieved excerpts and either a plan or a cited question. Imports are user-supplied text, not verified captions. Retrieval is a bounded Unicode word baseline, not embeddings or motion recognition.
 
 AI requests send at most eight passages / 12,000 characters, use the existing shared daily allowance and concurrency lease, and have no automatic provider retries. The Worker validates source ownership, exact citation quotations, lesson ordering, prerequisites, and daily minutes. Unsupported visual questions should abstain; valid quotations do not establish that every model inference is correct. Closing cancels requests; source/account changes invalidate dependent results. Review before saving. Saving creates one curriculum and its practice tasks atomically, with stable identities and no rewards. Repeated saves cannot recreate completed tasks or rewards. Archiving hides the grouping while retaining practice history. Raw evidence and quotation text are excluded from synced curricula; reviewed practice instructions are retained.
+
+A curriculum is optional. For a one-time search, use **Learn → Library → Discover something on YouTube**, then open or save a result. For a one-time cited answer, use **Learn with videos → Use my saved transcripts → Ask a cited question**. Searching never creates a curriculum; generation and saving are separate explicit actions. Choose one day when you want a single planned session.
 
 Routes: authenticated `POST /learning/discover`, `/learning/plan`, `/learning/ask`. Raw transcripts remain local. Cloud indexing, automatic caption ingestion, TikTok creator API integration, and visual video analysis remain outside this delivery. [VIDEO_RAG_DESIGN.md](VIDEO_RAG_DESIGN.md) records the design and differences from this first implementation.
 
@@ -85,7 +87,7 @@ The main bundle is about 711 kB minified and still triggers Vite’s size warnin
 
 Build, lint, Worker type checks, 72 unit/database/backend tests, and 30 production-preview browser journeys pass. After the final provider-account guard and cancellation cleanup, all six affected browser journeys passed again. Tests cover the new schedule/recovery/import/lifestyle flows and account isolation regressions. The browser build contains none of the configured private provider keys. The main bundle is about 585 kB minified and still triggers Vite's size warning; physical-device performance is not yet measured.
 
-Live setup remains incomplete: `worker/.dev.vars` has an empty `SUPABASE_SERVICE_ROLE_KEY`. Read-only checks returned HTTP 200 for Auth settings and HTTP 404 for the Growth table. Apply the migration and configure the key locally, then verify real authentication/recovery email, AI, discovery, and two-device synchronization. Nothing was deployed. Browser tests simulate recovery/provider responses and do not replace those live checks or real-device installation/accessibility checks.
+Historical setup blockers in this iteration have since changed; see [Current verification and setup status](#current-verification-and-setup-status). Browser fixtures do not replace live provider or physical-device verification.
 
 ## Run locally
 
@@ -125,7 +127,7 @@ Coins are game currency only. They cannot be purchased, withdrawn, transferred, 
 
 ### Finish this workspace’s setup
 
-**Latest check, 18 December 2026:** the credential entries are now populated, but `SUPABASE_SERVICE_ROLE_KEY` contains a public `anon` JWT rather than a backend secret. The same value is saved under root `supabse_role_key`. Configure the active project's server secret in `worker/.dev.vars`; keep the public key in the frontend. The configured Supabase hostname also returned DNS `ENOTFOUND` from this environment, so verify the current project URL and status in the dashboard. Gemini model metadata and YouTube public metadata checks passed; authenticated app operation and real AI generation remain unverified. Earlier records of an empty key below are historical.
+Current configuration and live-test results are recorded in [Current verification and setup status](#current-verification-and-setup-status). The earlier public-key/server-key mismatch and missing database prerequisites have been resolved; the final end-to-end check remains incomplete.
 
 The supplied root `.env` used custom names. Its values have been copied into ignored local files using the mapping below; the original file was preserved. Edit the canonical destination files for future key changes. Private provider keys belong only in `worker/.dev.vars`, never in a `VITE_*` variable.
 
@@ -159,7 +161,7 @@ The role/secret key provides application data access; it does not supply a SQL-e
 
 ### Run the live integration check
 
-Latest verification: build, lint, Worker type checks, and all 83 tests pass, including isolated runner fixtures. An actual invocation stopped before creating accounts because the saved server credential/database prerequisites remain incomplete. No live AI output or connected sync result is claimed.
+See [Current verification and setup status](#current-verification-and-setup-status) for the latest results. The live checks remain separate from fixture tests; a successful configuration check does not establish a working end-to-end AI flow.
 
 After `npm run check:services` has no blocked prerequisites, start the matching Worker with `npm run worker:dev` and run `npm run test:live`. It reads `.env.local` and `worker/.dev.vars`; `LIVE_APP_ORIGIN` can override the default `http://localhost:4173` origin when testing your configured HTTPS deployment. It does not deploy or apply migrations.
 

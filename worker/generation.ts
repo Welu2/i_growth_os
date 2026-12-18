@@ -18,6 +18,7 @@ export async function generateJson(request: Request, env: Env, user: string, ins
       method: 'POST', signal: controller.signal, headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
       body: JSON.stringify({ systemInstruction: { parts: [{ text: instruction }] }, contents: [{ role: 'user', parts: [{ text: JSON.stringify(context) }] }], generationConfig: { responseMimeType: 'application/json', responseSchema: schema, maxOutputTokens, temperature: 0.2 } }),
     });
+    if (response.status === 404) throw new HttpError(503, 'The configured AI model is unavailable. The app owner needs to update GEMINI_MODEL.');
     if (!response.ok) throw new HttpError(response.status === 429 ? 429 : 503, 'The AI provider is unavailable or at its limit. Try again later.');
     const reader = response.body?.getReader();
     if (!reader) throw new HttpError(502, 'Empty AI response.');

@@ -66,6 +66,30 @@ describe('authenticated video learning', () => {
     fixture({ invalid: true });
     expect((await worker.fetch(request('/learning/plan', { options: zumbaOptions, evidence }), env)).status).toBe(502);
   });
+  it('blocks provider redirects using the configured Worker-compatible mode', async () => {
+    const f = fixture(); const original = f.fetcher.getMockImplementation()!;
+    f.fetcher.mockImplementation(async (url, init) => {
+      if (String(url).includes('/youtube/v3/search')) {
+        expect(init?.redirect).toBe('manual');
+        return new Response(null, { status: 302, headers: { Location: 'https://untrusted.example/' } });
+      }
+      return original(url, init);
+    });
+    const response = await worker.fetch(request('/learning/discover', zumbaOptions), env);
+    expect(response.status).toBe(503);
+    expect(f.fetcher.mock.calls.some(([url]) => String(url).includes('untrusted.example'))).toBe(false);
+  });
+  it('reports an unavailable model without exposing provider errors and releases its lease', async () => {
+    const f = fixture(); const original = f.fetcher.getMockImplementation()!;
+    f.fetcher.mockImplementation(async (url, init) => String(url).includes('generativelanguage')
+      ? Response.json({ error: { message: 'Sensitive provider diagnostic' } }, { status: 404 }) : original(url, init));
+    const evidence = await lookupLearningVideos([metadata.id], request('/x', {}), env);
+    const response = await worker.fetch(request('/learning/plan', { options: zumbaOptions, evidence }), env);
+    expect(response.status).toBe(503);
+    const body = await response.text();
+    expect(body).toContain('GEMINI_MODEL'); expect(body).not.toContain('Sensitive');
+    expect(String(f.fetcher.mock.calls.at(-1)?.[0])).toContain('release_growth_ai_slot');
+  });
   it('rejects foreign transcript references before AI and removed sources after generation', async () => {
     const f = fixture(); const id = crypto.randomUUID();
     const evidence: LearningEvidence[] = [{ id: 'excerpt-1', kind: 'imported-transcript', resourceId: id, revision: crypto.randomUUID(), title: 'My transcript', url: 'https://www.youtube.com/watch?v=uiHImRyj8F4', text: 'A beginner introduction to salsa.', segment: 0, offset: 0, start: 12, durationSeconds: null }];

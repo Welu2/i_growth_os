@@ -4,7 +4,7 @@ SUPABASE_URL=https://your-project.supabase.co
 SUPABASE_SERVICE_ROLE_KEY=replace-with-server-only-key
 GEMINI_API_KEY=replace-with-provider-key
 # Select a currently available model with structured JSON output and free-tier access.
-GEMINI_MODEL=gemini-2.5-flash
+GEMINI_MODEL=gemini-3.1-flash-lite
 
 # Optional, enables bounded discovery. Known video links work without this.
 YOUTUBE_API_KEY=
