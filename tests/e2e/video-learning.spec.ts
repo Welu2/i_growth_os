@@ -58,8 +58,10 @@ test('curated Zumba week saves in-app, fits daily time, survives offline reload 
   await expect(dialog.getByLabel('Number of days')).toHaveValue('19');
   await expect(dialog.getByRole('button', { name: 'Find videos for my goal' })).toBeEnabled();
   await dialog.getByRole('button', { name: 'Find videos for my goal' }).click();
-  await expect(page.getByRole('dialog', { name: 'Sign in to find videos' })).toBeVisible();
-  await page.getByRole('dialog', { name: 'Sign in to find videos' }).getByRole('button', { name: 'Close dialog' }).click();
+  await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await openLearning(page);
   await dialog.getByRole('button', { name: 'Try curated Zumba starter' }).click();
   await expect(dialog.getByText('Curated plan', { exact: true })).toBeVisible();
   await expect(dialog.getByText('Total: 20 / 20 minutes including warm-up/cool-down.')).toHaveCount(7);

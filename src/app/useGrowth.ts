@@ -3,10 +3,14 @@ import { liveQuery } from 'dexie';
 import { auth, purchaseOnline, syncAccount } from '../services/cloud';
 import { clearOwner, db, execute, getDocument, type Document, type Pending } from '../data/database';
 import { type Action, type Command } from '../domain/model';
+import type { AccountMode } from '../services/accountFeedback';
 import type { ActivityContext } from '../domain/activity';
 import { useAutomaticActivity } from './useAutomaticActivity';
 
 export function useGrowth(context: ActivityContext) {
+  const [accountScreen, setAccountScreen] = useState<AccountMode | 'account' | null>(null);
+  const openAccount = (mode: AccountMode | 'account' = 'signin') => setAccountScreen(mode);
+  const closeAccount = () => setAccountScreen(null);
   const [owner, setOwner] = useState('guest');
   const [authReady, setAuthReady] = useState(!auth);
   const [guestChosen, setGuestChosen] = useState(() => { try { return sessionStorage.getItem('growth-guest-chosen') === 'yes'; } catch { return false; } });
@@ -28,7 +32,7 @@ export function useGrowth(context: ActivityContext) {
       const next = session?.user.id ?? 'guest';
       const previous = activeOwner.current;
       activeOwner.current = next;
-      if (previous !== next) { setError(''); setNotice(''); setSyncing(false); }
+      if (previous !== next) { setAccountScreen(null); setError(''); setNotice(''); setSyncing(false); }
       setOwner(next); setAuthReady(true);
       if (event === 'PASSWORD_RECOVERY') setRecovery(true);
       if (event === 'SIGNED_OUT' && previous !== 'guest') {
@@ -82,8 +86,8 @@ export function useGrowth(context: ActivityContext) {
       return true;
     } catch (e) { if (activeOwner.current === owner) setError(e instanceof Error ? e.message : 'Could not save this change.'); return false; }
   }, [owner]);
-  const activityStatus = useAutomaticActivity(owner, Boolean(document?.owner === owner && document?.state.profile && document?.state.preferences.tracking), context, document?.state.preferences.activityExclusions ?? [], dispatch);
-  return { authReady, guestChosen, chooseGuest, leaveGuest, signOut, recovery, setRecovery, activityStatus, owner, state: document?.owner === owner ? document.state : undefined, lastSynced: document?.owner === owner ? document.lastSynced : undefined, pending: pending.filter((p) => p.owner === owner), error, notice, online, syncing, dispatch, sync, setError, setNotice };
+  const activityStatus = useAutomaticActivity(owner, Boolean(document?.owner === owner && document?.state.profile && document?.state.preferences.tracking), accountScreen ? 'settings' : context, document?.state.preferences.activityExclusions ?? [], dispatch);
+  return { accountScreen, openAccount, closeAccount, authReady, guestChosen, chooseGuest, leaveGuest, signOut, recovery, setRecovery, activityStatus, owner, state: document?.owner === owner ? document.state : undefined, lastSynced: document?.owner === owner ? document.lastSynced : undefined, pending: pending.filter((p) => p.owner === owner), error, notice, online, syncing, dispatch, sync, setError, setNotice };
 }
 function documentVisible() { return globalThis.document.visibilityState === 'visible'; }
 export type GrowthController = ReturnType<typeof useGrowth>;

@@ -8,6 +8,17 @@ const key = import.meta.env.VITE_SUPABASE_ANON_KEY;
 export const auth = url && key ? createClient(url, key) : null;
 export const apiUrl = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
 export const cloudConfigured = Boolean(auth && apiUrl);
+/** Refuse signup while the provider would send a confirmation email. */
+export async function signUpWithoutEmail(email: string, password: string) {
+  if (!auth) throw new Error('Account services are not configured.');
+  const response = await fetch(`${url}/auth/v1/settings`, { headers: { apikey: key }, signal: AbortSignal.timeout(10000), cache: 'no-store' });
+  if (!response.ok) throw new Error('Could not verify account settings.');
+  const settings = await response.json() as { mailer_autoconfirm?: boolean; external?: { email?: boolean }; disable_signup?: boolean };
+  if (settings.mailer_autoconfirm !== true || settings.external?.email !== true || settings.disable_signup === true) {
+    throw Object.assign(new Error('Email-free signup is unavailable.'), { code: 'no_email_signup_unavailable' });
+  }
+  return auth.auth.signUp({ email, password });
+}
 export async function api(path: string, body?: unknown, signal?: AbortSignal, method?: string, expectedOwner?: string): Promise<unknown> {
   if (!auth || !apiUrl) throw new Error('Cloud services are not configured. Local features remain available.');
   const { data } = await auth.auth.getSession();

@@ -2,11 +2,12 @@ import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearOwner, db, execute, getDocument, reconcile } from '../src/data/database';
 import { initialState, type Command } from '../src/domain/model';
-const fixture = vi.hoisted(() => ({ owner: 'user-a' as string | null }));
-vi.mock('@supabase/supabase-js', () => ({ createClient: () => ({ auth: { getSession: async () => ({ data: { session: fixture.owner ? { user: { id: fixture.owner }, access_token: 'test-token' } : null } }) } }) }));
+const fixture = vi.hoisted(() => ({ owner: 'user-a' as string | null, signUp: vi.fn(async () => ({ data: { session: {} }, error: null })) }));
+vi.mock('@supabase/supabase-js', () => ({ createClient: () => ({ auth: { signUp: fixture.signUp, getSession: async () => ({ data: { session: fixture.owner ? { user: { id: fixture.owner }, access_token: 'test-token' } : null } }) } }) }));
 let cloud: typeof import('../src/services/cloud');
 beforeEach(async () => {
   vi.stubEnv('VITE_SUPABASE_URL', 'https://auth.example'); vi.stubEnv('VITE_SUPABASE_ANON_KEY', 'public-test-key'); vi.stubEnv('VITE_API_URL', 'https://api.example');
+  fixture.signUp.mockClear();
   vi.stubGlobal('navigator', { onLine: true }); fixture.owner = 'user-a';
   cloud = await import('../src/services/cloud');
   await db.documents.clear(); await db.outbox.clear();
@@ -52,5 +53,30 @@ describe('account sync boundaries', () => {
     await getDocument('user-a'); fixture.owner = 'user-b';
     await expect(cloud.purchaseOnline('user-a', { id: crypto.randomUUID(), at: Date.now(), action: { type: 'wallet.buy', item: 'fern' } })).rejects.toThrow('account changed');
     expect(await db.outbox.count()).toBe(0);
+  });
+});
+
+describe('signup without sending email', () => {
+  it.each([
+    { mailer_autoconfirm: false, external: { email: true } },
+    { external: { email: true } },
+    { mailer_autoconfirm: true, external: { email: false } },
+    { mailer_autoconfirm: true, external: { email: true }, disable_signup: true },
+  ])('blocks signup when settings do not explicitly allow signup without email: %j', async (settings) => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json(settings)));
+    await expect(cloud.signUpWithoutEmail('ada@example.test', 'test-password')).rejects.toMatchObject({ code: 'no_email_signup_unavailable' });
+    expect(fixture.signUp).not.toHaveBeenCalled();
+  });
+  it('fails closed if auth settings cannot be checked', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 503 })));
+    await expect(cloud.signUpWithoutEmail('ada@example.test', 'test-password')).rejects.toThrow();
+    expect(fixture.signUp).not.toHaveBeenCalled();
+  });
+  it('uses ordinary password signup only after verifying auto-confirm is enabled', async () => {
+    const fetcher = vi.fn(async () => Response.json({ mailer_autoconfirm: true, external: { email: true } }));
+    vi.stubGlobal('fetch', fetcher);
+    await cloud.signUpWithoutEmail('ada@example.test', 'test-password');
+    expect(fixture.signUp).toHaveBeenCalledWith({ email: 'ada@example.test', password: 'test-password' });
+    expect(fetcher.mock.calls).toHaveLength(1);
   });
 });

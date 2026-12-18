@@ -5,6 +5,22 @@ Build a useful personal growth PWA with an animated companion, virtual game curr
 Status: local implementation delivered; connected-service rollout and the full release gate remain open. Product decisions include the October 15, 2026 clarification below. `AGENTS.md` governs implementation work.
 
 
+## Signup without email delivery — 18 December 2026
+
+The user clarified that they do not want the app sending email. This supersedes the earlier confirmation/SMTP recommendation and reset-email UI. Retain email/password login, full-page forms, validation, password visibility and signup password confirmation. Remove reset-email actions and email cooldown state. Before signup, read the provider's public settings and block unless email auto-confirm is explicitly enabled; failed/unknown settings never fall through to signup. Keep server authorization/RLS unchanged. Existing recovery links remain usable but the app sends no new links.
+
+The Supabase project must have Confirm Email off. No management credential or connected configuration tool is available, and a read-only live settings request failed to reach the project. Ask the owner to change the dashboard setting; do not claim it was changed here. Accounts created earlier with unconfirmed addresses can still require owner assistance. Email addresses serve as identifiers rather than proof of ownership.
+
+Validation: build, lint and all 165 unit/database/backend tests pass. Twelve desktop/Android/iPhone browser checks pass. Coverage includes blocking signup when confirmation is enabled or settings are unavailable, immediate session creation with auto-confirm enabled, ordinary password sign-in, validation/visibility controls and absence of reset/resend requests. Providers are simulated; no live emails are sent. The hosted setting and rollout still require verification.
+
+## Account form usability correction — 18 December 2026
+
+The user rejected the account popup and reported crowded controls, missing validation, hidden passwords, and an email sending-limit error. Replace account dialogs from welcome, onboarding, header, Settings, and video discovery with one full-page account flow. Separate sign-in, signup, and reset modes; show one submit action, associated inline errors, explicit busy/offline feedback, password visibility controls and signup confirmation. Recovery also gets visibility controls. No changes to account authorization, email verification, or server credentials.
+
+Suppress duplicate in-flight submissions. Successful signup/reset emails and email-limit failures pause email requests locally for 60 seconds, surviving remount/reload in the tab without storing email/password. Keep password sign-in usable during that email pause. The UI explains that provider limits can last longer. Supabase custom SMTP remains an owner configuration task; no live email requests are made during validation.
+
+Validation: build, lint and all 159 unit/database/backend tests pass. Thirty-three desktop/Android/iPhone browser journeys pass across the initial run and corrective rerun. The initial recovery test matched both the confirmation input and its new visibility button; an exact-label selector fixes the test without changing the application. The six final checks cover recovery, show/hide, invalid fields, provider rate-limit feedback, cooldown persistence across reload, continued password sign-in, and 320px/enlarged-text layout. The phone signup screenshot was visually reviewed. Hosted rollout and real email delivery remain unverified.
+
 ## Account entry and custom curriculum correction — 18 December 2026
 
 The user reported an unexplained seven-day cap, inactive discovery, confusing guest onboarding, and no obvious sign-out. Add an explicit welcome choice before guest onboarding; retain optional local guest use. Show guest status in the header and expose signed-in account/sign-out controls directly. Discovery opens authentication for guests. Sign-out clears private local records and returns to welcome; guest data remains separate.

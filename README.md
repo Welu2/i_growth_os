@@ -4,13 +4,19 @@ A personal growth PWA with daily habits, automatic in-app activity estimates, an
 
 ## Current verification and setup status
 
-The app includes video curricula, a curated twenty-minute daily Zumba starter, cited answers from reviewed transcripts, and optional personal Drive video upload. Build, lint, Worker/Vercel types and 159 unit/database/backend tests pass. The account/custom-day correction passed 18 Android/iPhone browser checks plus six final welcome, sign-out/reload and enlarged-text checks; see [the verification record](IMPLEMENTATION_PLAN.md#account-entry-and-custom-curriculum-correction--18-december-2026) for results and limitations.
+The app includes video curricula, a curated twenty-minute daily Zumba starter, cited answers from reviewed transcripts, and optional personal Drive video upload. Build, lint, Worker/Vercel types and 165 unit/database/backend tests pass. The latest signup-without-email correction passed 12 desktop/Android/iPhone browser checks; see [the verification record](IMPLEMENTATION_PLAN.md#signup-without-email-delivery--18-december-2026) for results and limitations.
 
-On 18 December 2026, live Supabase sign-in, session refresh, invalid-token rejection, YouTube discovery, cross-account resource/database isolation, a cited answer from synthetic imported test text, and seven-day Zumba curriculum generation/save/reload passed. Repeated curriculum saving created no duplicate tasks or rewards. The generated days were 15 minutes each, within the selected 20-minute maximum; videos remain optional. All temporary test accounts were removed. Gemini 3.1 Flash-Lite is configured locally after unavailable/overloaded model failures; provider output now has explicit daily video/practice bounds. These checks used the local backend connected to real providers. The user deployed the frontend to Vercel, but that inspected build lacks Supabase configuration. The updated Vercel API and environment setup still need deployment and verification. Real confirmation/recovery email, Drive consent/upload, and physical-phone checks remain open.
+On 18 December 2026, live Supabase sign-in, session refresh, invalid-token rejection, YouTube discovery, cross-account resource/database isolation, a cited answer from synthetic imported test text, and seven-day Zumba curriculum generation/save/reload passed. Repeated curriculum saving created no duplicate tasks or rewards. The generated days were 15 minutes each, within the selected 20-minute maximum; videos remain optional. All temporary test accounts were removed. Gemini 3.1 Flash-Lite is configured locally after unavailable/overloaded model failures; provider output now has explicit daily video/practice bounds. These checks used the local backend connected to real providers. The user deployed the frontend to Vercel, but that inspected build lacks Supabase configuration. The updated Vercel API and environment setup still need deployment and verification. Live signup with confirmation disabled, Drive consent/upload, and physical-phone checks remain open.
 
 ## Account entry and custom plan lengths
 
-The welcome screen offers Sign in, Create account, or an explicit Continue as guest choice. Guest headers say “Guest · Sign in”; creating a local profile does not create an account. Find videos opens sign-in for guests. Signed-in users can use Account → Sign out of this device; sign-out clears that account’s local data and returns to welcome without opening the guest home automatically. Guest progress remains separate.
+The welcome screen offers Sign in, Create account, or an explicit Continue as guest choice. Guest headers say “Guest · Sign in”; creating a local profile does not create an account. Find videos opens a full-page sign-in form for guests. Signed-in users can use Account → Sign out of this device; sign-out clears that account’s local data and returns to welcome without opening the guest home automatically. Guest progress remains separate.
+
+Account entry uses full-page sign-in and signup forms, with inline validation, Show/Hide password controls, and signup password confirmation. Per the owner's preference, the app does not offer password-reset email, magic-link, or confirmation-resend actions. Email is used as a login identifier. Keep your password safe; a lost password requires help from the project owner.
+
+**Required Supabase setting:** Authentication → Sign In / Providers → Email → turn **Confirm Email off**, then save. See [Supabase's configuration guide](https://supabase.com/docs/guides/auth/general-configuration). The app checks `/auth/v1/settings` before signup and submits only when `mailer_autoconfirm` and the email provider are enabled and signup is not disabled. An unavailable or incompatible setting blocks signup before submitting an email/password. With auto-confirm enabled, signup returns a session immediately. This frontend check is a configuration guard; authorization still uses authenticated user IDs and RLS. Email addresses are not proof of ownership with this setting.
+
+No project-management credential is available here, and the live settings check could not reach the project. The hosted setting therefore remains unverified. Previously unconfirmed accounts may still need owner assistance. Existing recovery links can still open the password-update form, but the app sends no new recovery emails. No SMTP setup is required for the requested signup/sign-in flow.
 
 Number of days accepts any whole number from 1 to 30. One-day sessions and one-time searches remain available without saving a curriculum. Longer AI plans use bounded output (up to 14,000 tokens / 128 KiB), a 35-second provider timeout and the same daily request allowance. Source, citation, prerequisite and daily-time checks remain required. Curated Zumba remains a seven-day starter. Live 30-day provider generation has not yet been verified.
 
@@ -184,7 +190,7 @@ A successful run establishes server/API behavior for this configuration, not rea
 The source includes the shared backend, Vercel API adapter, account UI, sync client, and database migration. Local and hosting environment variables are separate. Do not place server secrets in browser variables.
 
 1. Create a Supabase project on an appropriate plan. Apply `supabase/migrations/202610130001_growth.sql` using the Supabase SQL editor or your migration workflow.
-2. Enable email/password authentication. Set allowed application URLs and configure reliable email delivery if email confirmation is enabled. Review the provider's current free limits before public use.
+2. Enable email/password authentication and turn Confirm Email off for the requested signup flow without email delivery. Set allowed application URLs. Review the provider's current free limits before public use.
 3. Copy `.env.example` to `.env.local`. Set the public project URL, public anon/publishable-compatible API key, and Worker URL:
 
 ```dotenv
@@ -213,7 +219,7 @@ npm run preview -- --host 127.0.0.1 --port 4173
 
 Visit **http://localhost:4173**, not a different hostname or port. Configure allowed authentication URLs following [Supabase’s redirect guidance](https://supabase.com/docs/guides/auth/redirect-urls). Open `http://localhost:8787/health` to check configuration and `protocol: 6`; flags report configuration shape (including rejecting a public key used as the server secret), not proven connectivity. Then sign in, wait for sync, request a real draft with **Ask AI**, review/save one task, and reload. Check a second signed-in device before relying on sync. If using resource context, sync the saved resource before requesting its assignment.
 
-Existing users can choose **Sign in to an existing account** on the welcome screen without creating guest data. Settings also provides sign-in, account creation, and **Send password reset email**. Add the exact recovery URL (locally `http://localhost:4173/?recovery=1`, or your HTTPS app origin with `?recovery=1`) to Supabase's allowed redirects and configure email delivery. Recovery links open the new-password form before profile/cloud loading; the form validates confirmation and reports expired-session/provider errors. This uses Supabase's [password recovery flow](https://supabase.com/docs/guides/auth/passwords). Local browser fixtures verify the UI; delivery and real recovery links still need a configured project check.
+Existing users can choose **Sign in** on the welcome screen without creating guest data. Signup uses an email address and password, with Supabase Confirm Email disabled. The app exposes no password-reset email action; existing recovery links remain supported for compatibility. Account authorization uses authenticated user IDs, not email verification.
 
 The assistant validates structured output, disallows generated resource URLs, bounds output tokens, times out provider calls, and cannot mutate coins or progress. Daily budgets default to 10 requests per user and 100 globally. One AI request per user and four globally may run simultaneously, with expiring database leases. These application limits may still exceed a provider's current free allowance; reduce them to fit the account. Failed provider attempts still consume a reserved daily request. There are no automatic provider retries or paid overage enrollment.
 
@@ -324,7 +330,7 @@ The public deployment inspected on 18 December 2026 had no Supabase configuratio
 1. In Vercel → **i-growth-os → Settings → Environment Variables**, import the locally prepared `.env.vercel.local` for **Production**. This ignored file contains server credentials: keep it private, never commit it or paste it into chat. It includes only the allowlisted settings below, not the Google OAuth client secret.
 2. In Supabase → **Authentication → URL Configuration**, set Site URL to `https://i-growth-os.vercel.app` and add `https://i-growth-os.vercel.app/` and `https://i-growth-os.vercel.app/?recovery=1` as allowed redirects. Keep any local development redirects you still use.
 3. Deploy the updated source. Environment changes only take effect on a new deployment. `npm run check:api` checks the Vercel adapter locally. The Vercel build checks required configuration before running the normal build.
-4. Open `/api/health` on the deployed site: it should return JSON with protocol 7 and configured flags, not the app HTML. Then verify signup/confirmation, sign-in, sync, a YouTube search and reviewed AI generation on your phone. Health flags alone do not verify the services.
+4. Open `/api/health` on the deployed site: it should return JSON with protocol 7 and configured flags, not the app HTML. Then verify immediate signup, sign-in, sync, a YouTube search and reviewed AI generation on your phone. Health flags alone do not verify the services.
 
 | Setting | Value/source |
 | --- | --- |
@@ -337,7 +343,7 @@ The public deployment inspected on 18 December 2026 had no Supabase configuratio
 | `AI_USER_DAILY_LIMIT`, `AI_GLOBAL_DAILY_LIMIT` | `10`, `100` |
 | `VITE_GOOGLE_DRIVE_CLIENT_ID` | Optional public OAuth Web client ID |
 
-Only the public values have a `VITE_` prefix. The private environment file was not uploaded by this agent. Google Drive also requires `https://i-growth-os.vercel.app` in its authorized JavaScript origins and your account in the OAuth test audience while the OAuth app is in testing. Supabase confirmation/recovery email and Drive consent still require live verification. See [Vercel environment setup](https://vercel.com/docs/environment-variables/managing-environment-variables) and [Node.js Functions](https://vercel.com/docs/functions/runtimes/node-js).
+Only the public values have a `VITE_` prefix. The private environment file was not uploaded by this agent. Google Drive also requires `https://i-growth-os.vercel.app` in its authorized JavaScript origins and your account in the OAuth test audience while the OAuth app is in testing. Supabase signup without confirmation and Drive consent still require live verification. See [Vercel environment setup](https://vercel.com/docs/environment-variables/managing-environment-variables) and [Node.js Functions](https://vercel.com/docs/functions/runtimes/node-js).
 
 ## Deployment preparation
 
@@ -345,7 +351,7 @@ For Cloudflare hosting, frontend and API have separate Wrangler configurations. 
 
 - Apply the base SQL migration once to your active Supabase project; verify its RLS policies and service-only RPCs.
 - Deploy the protocol-7 API first. Rebuild the frontend with the published public Supabase URL/key and HTTPS API URL, then deploy the root `wrangler.jsonc` when ready.
-- Set Supabase Auth Site URL to the published frontend origin and allow that origin plus its `/?recovery=1` redirect. Configure and test confirmation/recovery email delivery. Signup confirmations use the current app path.
+- Set Supabase Auth Site URL to the published frontend origin and allow that origin plus its `/?recovery=1` redirect. Turn Confirm Email off and test signup without sending an email.
 - Public users get separate Supabase workspaces. AI/search global limits are shared across accounts; adjust them to actual provider quotas before inviting others.
 - Configure the API's `ALLOWED_ORIGIN` to the exact frontend origin.
 - Store API secrets using `wrangler secret put NAME --config worker/wrangler.jsonc`, not in committed configuration.
