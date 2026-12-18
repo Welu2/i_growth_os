@@ -43,7 +43,23 @@ try {
         const body = await response.json();
         if (status === 200) { assert.equal(body.protocol, 7); assert.deepEqual(body.accepted, []); }
       }
-      console.log('Compiled API runtime: health, authorization, origin and sync checks passed.');
+      for (const path of ['learning/discover', 'learning/plan', 'learning/ask', 'youtube/search']) {
+        // Import each actual file-based deployment entry, not just the shared handler.
+        const { default: nested } = await import('./api/' + path + '.js');
+        for (const [origin, token, status] of [
+          ['https://growth.example', '', 401],
+          ['https://foreign.example', 'Bearer fixture', 403],
+          ['https://growth.example', 'Bearer fixture', 400],
+        ]) {
+          const response = await nested.fetch(new Request('https://growth.example/api/' + path, {
+            method: 'POST', headers: { Origin: origin, Authorization: token, 'Content-Type': 'application/json' },
+            body: '{}',
+          }));
+          assert.equal(response.status, status, path);
+          assert.equal(typeof (await response.json()).error, 'string');
+        }
+      }
+      console.log('Compiled API runtime: health, authorization, origin, sync and nested route checks passed.');
     `);
   execFileSync(process.execPath, [smokeTest], { cwd: output, stdio: 'inherit' });
 } finally {

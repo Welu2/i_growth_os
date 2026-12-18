@@ -5,6 +5,12 @@ Build a useful personal growth PWA with an animated companion, virtual game curr
 Status: local implementation delivered; connected-service rollout and the full release gate remain open. Product decisions include the October 15, 2026 clarification below. `AGENTS.md` governs implementation work.
 
 
+## Nested Vercel API routes — 19 December 2026
+
+Live health now returns HTTP 200/protocol 7, but POST `/api/learning/discover` returned Vercel's plain-text 404 `NOT_FOUND` before reaching the application. The standalone dynamic API file handles one path segment rather than the nested routes used by learning. Add explicit file-based entries for `learning/discover`, `learning/plan`, `learning/ask` and `youtube/search`, all re-exporting the existing adapter. Keep authorization, CORS, provider budgets, validation and request bodies in the shared backend.
+
+Validation: build, lint, Worker types, compiled API runtime and 35 targeted Vercel/learning/cloud tests pass. Each of the four new entries was also packaged using Vercel's Node builder and loaded successfully, returning the expected JSON input-validation response with simulated authentication. The runtime check now imports each actual compiled nested entry and checks unauthenticated rejection, foreign-origin rejection and authenticated input validation; a source test exercises successful discovery through its entry with simulated YouTube/storage responses. The existing frontend bundle is unchanged. Hosted nested routing and signed-in provider discovery still need verification after deployment; no live account mutations or provider searches were made.
+
 ## Vercel API startup correction — 18 December 2026
 
 The deployed health endpoint returned HTTP 500 with Vercel's plain-text `FUNCTION_INVOCATION_FAILED`, before the shared backend could handle a request. Reproduced with the actual Vercel Node builder in a temporary directory: the generated ESM package failed with `ERR_MODULE_NOT_FOUND` because backend imports omitted file extensions. Use explicit `.js` imports in the API/shared backend dependency graph, enforce NodeNext in `tsconfig.api.json`, and expose that configuration to Vercel through `api/tsconfig.json`. The generated Vercel package now loads and returns health HTTP 200 locally. Production logs were unavailable, so hosted recovery still requires redeployment and verification.
