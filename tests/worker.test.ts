@@ -3,7 +3,7 @@ import worker, { type Env } from '../worker/index';
 import { initialState, type Command } from '../src/domain/model';
 const user = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const env: Env = { SUPABASE_URL: 'https://example.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'sb_secret_server-fixture', ALLOWED_ORIGIN: 'https://growth.example', GEMINI_API_KEY: 'provider-secret', GEMINI_MODEL: 'test-model' };
-const request = (path: string, body?: unknown, headers: Record<string, string> = {}) => new Request(`https://api.example${path}`, { method: body === undefined ? 'GET' : 'POST', headers: { Origin: env.ALLOWED_ORIGIN, Authorization: 'Bearer user-token', 'Content-Type': 'application/json', ...headers }, body: body === undefined ? undefined : JSON.stringify(path === '/sync' ? { protocol: 6, ...(body as object) } : body) });
+const request = (path: string, body?: unknown, headers: Record<string, string> = {}) => new Request(`https://api.example${path}`, { method: body === undefined ? 'GET' : 'POST', headers: { Origin: env.ALLOWED_ORIGIN, Authorization: 'Bearer user-token', 'Content-Type': 'application/json', ...headers }, body: body === undefined ? undefined : JSON.stringify(path === '/sync' ? { protocol: 7, ...(body as object) } : body) });
 afterEach(() => vi.unstubAllGlobals());
 function mockServices({ quota = true, draft = { title: 'Start small', message: 'Choose a simple exercise.', steps: ['Draw a circle.'] } }: { quota?: boolean; draft?: unknown } = {}) {
   let state = initialState(), revision = 0;

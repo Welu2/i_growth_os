@@ -445,3 +445,8 @@ progress::-moz-progress-bar { background: var(--growth); border-radius: 20px; }
 }
 
 .account-button { min-height: 44px; padding: 8px 10px; border-radius: 12px; background: var(--hover); color: var(--accent); font-weight: 800; white-space: nowrap; }
+
+/* Keep the account choice in view before the decorative scene on phones. */
+@media (max-width: 767px) {
+  .welcome .onboarding-form { order: -1; }
+}

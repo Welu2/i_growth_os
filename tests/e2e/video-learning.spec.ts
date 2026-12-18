@@ -10,14 +10,14 @@ async function accountFixture(page: Page) {
   const expiry = Math.floor(Date.now() / 1000) + 3600;
   const token = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url') + '.' + Buffer.from(JSON.stringify({ sub: user.id, exp: expiry })).toString('base64url') + '.fixture';
   const key = `sb-${new URL(publicConfig.VITE_SUPABASE_URL).hostname.split('.')[0]}-auth-token`;
-  await page.addInitScript(({ key, session }) => localStorage.setItem(key, JSON.stringify(session)), { key, session: { access_token: token, refresh_token: 'fixture-refresh', token_type: 'bearer', expires_in: 3600, expires_at: expiry, user } });
+  await page.addInitScript(({ key, session }) => { if (!sessionStorage.getItem('fixture-session-installed')) { localStorage.setItem(key, JSON.stringify(session)); sessionStorage.setItem('fixture-session-installed', 'yes'); } }, { key, session: { access_token: token, refresh_token: 'fixture-refresh', token_type: 'bearer', expires_in: 3600, expires_at: expiry, user } });
   let state = applyCommand(initialState(), { id: crypto.randomUUID(), at: Date.now(), action: { type: 'onboard', profile: { name: 'Ada', companionName: 'Babu', companionType: 'panda', timezone: 'UTC' }, goal: 'Learn chess', habit: 'Review a move' } });
   let revision = 1;
   await page.route('**/auth/v1/**', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(user) }));
   await page.route('**/sync', (route) => {
     const { commands } = route.request().postDataJSON() as { commands: Command[] };
     for (const command of commands) state = applyCommand(state, command);
-    return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ protocol: 6, state, revision: revision++, accepted: commands.map((command) => command.id), rejected: [] }) });
+    return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ protocol: 7, state, revision: revision++, accepted: commands.map((command) => command.id), rejected: [] }) });
   });
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Hey, Ada. Good to see you.' })).toBeVisible();
@@ -25,15 +25,41 @@ async function accountFixture(page: Page) {
 }
 
 async function openLearning(page: Page) { await page.getByRole('button', { name: 'Learn with videos', exact: true }).click(); return page.getByRole('dialog', { name: 'Learn with videos', exact: true }); }
+test('account menu signs out, clears private records and returns to an explicit welcome choice', async ({ page }) => {
+  test.skip(!configured, 'Public configuration needed for simulated account.');
+  await accountFixture(page);
+  await page.getByRole('button', { name: 'Account', exact: true }).click();
+  await page.getByRole('button', { name: 'Sign out of this device', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Welcome to Growth OS' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
+  await expect.poll(() => page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => { const request = indexedDB.open('i-growth-os'); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
+    try {
+      const rows = await Promise.all(['documents', 'outbox', 'sources'].map((table) => new Promise<{ owner: string }[]>((resolve, reject) => { const request = db.transaction(table).objectStore(table).getAll(); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); })));
+      return rows.flat().filter((row) => row.owner !== 'guest').length;
+    } finally { db.close(); }
+  })).toBe(0);
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Welcome to Growth OS' })).toBeVisible();
+  await page.getByRole('button', { name: 'Continue as guest' }).click();
+  await expect(page.getByLabel('What should we call you?')).toBeVisible();
+});
+
 test('curated Zumba week saves in-app, fits daily time, survives offline reload and cannot duplicate rewards', async ({ page, context }) => {
   await page.goto('/');
+  await page.getByRole('button', { name: 'Continue as guest', exact: true }).click();
   await page.getByLabel('What should we call you?').fill('Ada');
   await page.getByLabel('One thing you want to grow toward').fill('Learn Zumba');
   await page.getByLabel('A small daily habit to help you get there').fill('Practice a step');
   await page.getByRole('button', { name: 'Meet your companion' }).click();
   await page.getByRole('button', { name: 'Start growing' }).click(); await tab(page, 'Learn');
   const dialog = await openLearning(page);
-  await expect(dialog.getByRole('button', { name: 'Find videos for my goal' })).toBeDisabled();
+  await dialog.getByLabel('Number of days').fill('19');
+  await expect(dialog.getByLabel('Number of days')).toHaveValue('19');
+  await expect(dialog.getByRole('button', { name: 'Find videos for my goal' })).toBeEnabled();
+  await dialog.getByRole('button', { name: 'Find videos for my goal' }).click();
+  await expect(page.getByRole('dialog', { name: 'Sign in to find videos' })).toBeVisible();
+  await page.getByRole('dialog', { name: 'Sign in to find videos' }).getByRole('button', { name: 'Close dialog' }).click();
   await dialog.getByRole('button', { name: 'Try curated Zumba starter' }).click();
   await expect(dialog.getByText('Curated plan', { exact: true })).toBeVisible();
   await expect(dialog.getByText('Total: 20 / 20 minutes including warm-up/cool-down.')).toHaveCount(7);
@@ -68,7 +94,7 @@ test('connected discovery requires sharing review, validates daily time edits, a
     return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ draft: { ...draft, lessons: draft.lessons.slice(0, 1) }, model: 'fixture-model' }) });
   });
   await accountFixture(page); const dialog = await openLearning(page);
-  await dialog.getByLabel('Number of days').selectOption('1');
+  await dialog.getByLabel('Number of days').fill('1');
   await dialog.getByRole('button', { name: 'Find videos for my goal' }).click();
   await dialog.getByLabel(`Choose ${evidence[0].title}`, { exact: true }).check();
   await expect(dialog.getByRole('button', { name: 'Generate my video plan' })).toBeDisabled(); expect(generations).toBe(0);

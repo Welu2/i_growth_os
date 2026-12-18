@@ -20,6 +20,7 @@ test('Drive upload is optional, consented and scoped to a user-selected file', a
     return route.fulfill({ json: { id: 'fixture-drive-video' } });
   });
   await page.goto('/');
+  await page.getByRole('button', { name: 'Continue as guest', exact: true }).click();
   await page.getByLabel('What should we call you?').fill('Ada');
   await page.getByLabel('One thing you want to grow toward').fill('Learn Zumba');
   await page.getByLabel('A small daily habit to help you get there').fill('Practice a step');

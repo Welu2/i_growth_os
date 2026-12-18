@@ -20,7 +20,7 @@ const session = z.object({ id, title, targetMinutes: z.number().int().min(1).max
 const ledger = z.object({ id: z.string().max(200), coins: z.number().int(), xp: z.number().int().nonnegative(), reason: title, at: time });
 export const activitySchema = z.object({ id: z.string().min(1).max(160), device: title, app: title, start: time, end: time, category: z.enum(['focus', 'learning', 'other']), source: z.literal('imported') }).refine((row) => row.end > row.start && row.end - row.start <= 86_400_000, 'Activity intervals must be between zero and 24 hours.');
 export const stateSchema = z.object({
-  schemaVersion: z.literal(6), curricula: z.array(savedCurriculumSchema).max(50), profile: profileSchema.nullable(),
+  schemaVersion: z.literal(7), curricula: z.array(savedCurriculumSchema).max(50), profile: profileSchema.nullable(),
   story: z.array(z.object({ id: z.enum(['begin', 'rhythm', 'practice', 'focus', 'goal']), version: z.union([z.literal(1), z.literal(2)]), eventId: z.string().max(200), at: time })).max(5),
   playback: z.array(z.object({ id, resourceId: id, start: time, end: time }).refine((r) => r.end > r.start && r.end - r.start <= 60_000)).max(5000),
   activityImportedAt: time.nullable(),
@@ -40,18 +40,19 @@ export type CompanionType = z.infer<typeof companionType>;
 export const persistedStateSchema = z.preprocess((raw) => {
   if (raw && typeof raw === 'object' && 'schemaVersion' in raw && raw.schemaVersion === 1) {
     const prefs = 'preferences' in raw && raw.preferences && typeof raw.preferences === 'object' ? raw.preferences : {};
-    return { ...raw, schemaVersion: 6, curricula: [], story: [], playback: [], activityImportedAt: null, activityMinutes: {}, preferences: { ...prefs, fastingPreference: 'unspecified', largeText: false, activityExclusions: ['settings'] } };
+    return { ...raw, schemaVersion: 7, curricula: [], story: [], playback: [], activityImportedAt: null, activityMinutes: {}, preferences: { ...prefs, fastingPreference: 'unspecified', largeText: false, activityExclusions: ['settings'] } };
   }
   if (raw && typeof raw === 'object' && 'schemaVersion' in raw && raw.schemaVersion === 2) {
     const prefs = 'preferences' in raw && raw.preferences && typeof raw.preferences === 'object' ? raw.preferences : {};
-    return { ...raw, schemaVersion: 6, curricula: [], activityMinutes: {}, preferences: { ...prefs, fastingPreference: 'unspecified', activityExclusions: ['settings'] } };
+    return { ...raw, schemaVersion: 7, curricula: [], activityMinutes: {}, preferences: { ...prefs, fastingPreference: 'unspecified', activityExclusions: ['settings'] } };
   }
   if (raw && typeof raw === 'object' && 'schemaVersion' in raw && raw.schemaVersion === 3) {
     const prefs = 'preferences' in raw && raw.preferences && typeof raw.preferences === 'object' ? raw.preferences : {};
-    return { ...raw, schemaVersion: 6, curricula: [], preferences: { ...prefs, fastingPreference: 'unspecified' } };
+    return { ...raw, schemaVersion: 7, curricula: [], preferences: { ...prefs, fastingPreference: 'unspecified' } };
   }
-  if (raw && typeof raw === 'object' && 'schemaVersion' in raw && raw.schemaVersion === 4) return { ...raw, schemaVersion: 6, curricula: [] };
-  if (raw && typeof raw === 'object' && 'schemaVersion' in raw && raw.schemaVersion === 5) return { ...raw, schemaVersion: 6, curricula: [] };
+  if (raw && typeof raw === 'object' && 'schemaVersion' in raw && raw.schemaVersion === 4) return { ...raw, schemaVersion: 7, curricula: [] };
+  if (raw && typeof raw === 'object' && 'schemaVersion' in raw && raw.schemaVersion === 5) return { ...raw, schemaVersion: 7, curricula: [] };
+  if (raw && typeof raw === 'object' && 'schemaVersion' in raw && raw.schemaVersion === 6) return { ...raw, schemaVersion: 7 };
   return raw;
 }, stateSchema).transform(reconcileStory);
 export const commandSchema = z.object({
@@ -100,7 +101,7 @@ export const assistantRequest = z.object({ topic: z.string().trim().min(3).max(5
 export type AssistantRequest = z.infer<typeof assistantRequest>;
 
 export function initialState(): GrowthState {
-  return { schemaVersion: 6, curricula: [], activityMinutes: {}, story: [], playback: [], activityImportedAt: null, profile: null, habits: [], goals: [], exercises: [], resources: [], sessions: [], ledger: [], inventory: [], equipped: null, completions: [], applied: [], activity: [], visibleMinutes: {}, preferences: { activityExclusions: ['settings'], tracking: false, reducedMotion: false, largeText: false, lifestyle: false, fastingPreference: 'unspecified', theme: 'dark' }, meals: [] };
+  return { schemaVersion: 7, curricula: [], activityMinutes: {}, story: [], playback: [], activityImportedAt: null, profile: null, habits: [], goals: [], exercises: [], resources: [], sessions: [], ledger: [], inventory: [], equipped: null, completions: [], applied: [], activity: [], visibleMinutes: {}, preferences: { activityExclusions: ['settings'], tracking: false, reducedMotion: false, largeText: false, lifestyle: false, fastingPreference: 'unspecified', theme: 'dark' }, meals: [] };
 }
 
 export const SHOP = [

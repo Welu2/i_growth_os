@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 async function onboard(page: Page) {
   await page.goto('/');
+  await page.getByRole('button', { name: 'Continue as guest', exact: true }).click();
   await page.getByLabel('What should we call you?').fill('Ada');
   await page.getByLabel('One thing you want to grow toward').fill('Learn to sketch');
   await page.getByLabel('A small daily habit to help you get there').fill('Draw for ten minutes');

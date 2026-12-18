@@ -115,7 +115,7 @@ describe('video identity and collections', () => {
   it('preserves old IDs and notes in v4 migration without adding sources', () => {
     const legacy = { ...initialState(), schemaVersion: 4, resources: [{ id: resourceId, title: 'Older video', url: 'https://youtu.be/dQw4w9WgXcQ', notes: 'Keep this', revision: 3, deleted: false }] };
     const state = persistedStateSchema.parse(legacy);
-    expect(state.schemaVersion).toBe(6);
+    expect(state.schemaVersion).toBe(7);
     expect(state.resources[0]).toEqual({ ...legacy.resources[0], collection: '' });
   });
   it('deduplicates canonical YouTube and TikTok video IDs but preserves existing duplicates', () => {

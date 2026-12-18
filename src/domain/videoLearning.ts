@@ -1,12 +1,14 @@
 import { z } from 'zod';
 import type { Transcript } from './transcripts';
 
+export const MAX_LEARNING_DAYS = 30;
+
 const title = z.string().trim().min(1).max(160);
 const uuid = z.string().uuid();
 const videoUrl = z.string().max(500).refine((url) => /^https:\/\/www\.youtube\.com\/watch\?v=[\w-]{11}$/.test(url) || /^https:\/\/www\.tiktok\.com\/@[\w.-]+\/video\/\d{15,25}\/?$/.test(url), 'Use a canonical YouTube or TikTok video link.');
 export const learningOptions = z.object({
   goal: z.string().trim().min(3).max(500), language: z.string().trim().min(1).max(35),
-  level: z.enum(['beginner', 'basic', 'intermediate']), days: z.number().int().min(1).max(7),
+  level: z.enum(['beginner', 'basic', 'intermediate']), days: z.number().int().min(1).max(MAX_LEARNING_DAYS),
   minutes: z.number().int().min(10).max(120), warmup: z.number().int().min(0).max(15), cooldown: z.number().int().min(0).max(15),
 }).strict().refine((o) => o.minutes - o.warmup - o.cooldown >= 5, 'Leave at least five minutes for learning and practice.');
 export type LearningOptions = z.infer<typeof learningOptions>;
@@ -24,14 +26,14 @@ export const learningRequest = z.object({ options: learningOptions, evidence: ev
 export const questionRequest = z.object({ question: z.string().trim().min(3).max(1000), evidence: evidenceList }).strict();
 export const citationSchema = z.object({ evidenceId: z.string().min(1).max(120), quote: z.string().min(1).max(400) }).strict();
 const lessonSchema = z.object({
-  day: z.number().int().min(1).max(7), title, objective: title,
+  day: z.number().int().min(1).max(MAX_LEARNING_DAYS), title, objective: title,
   instructions: z.string().trim().min(1).max(1400), criteria: title,
   videoMinutes: z.number().int().min(0).max(120), practiceMinutes: z.number().int().min(1).max(120),
-  prerequisites: z.array(z.number().int().min(1).max(7)).max(6), citations: z.array(citationSchema).min(1).max(3),
+  prerequisites: z.array(z.number().int().min(1).max(MAX_LEARNING_DAYS)).max(MAX_LEARNING_DAYS - 1), citations: z.array(citationSchema).min(1).max(3),
 }).strict();
 export const curriculumDraftSchema = z.object({
   status: z.enum(['draft', 'insufficient_evidence']), title,
-  gaps: z.array(z.string().max(300)).max(10), lessons: z.array(lessonSchema).max(7),
+  gaps: z.array(z.string().max(300)).max(10), lessons: z.array(lessonSchema).max(MAX_LEARNING_DAYS),
 }).strict();
 export type CurriculumDraft = z.infer<typeof curriculumDraftSchema>;
 export const answerSchema = z.object({ status: z.enum(['answered', 'insufficient_evidence']), claims: z.array(z.object({ text: z.string().min(1).max(1000), citations: z.array(citationSchema).min(1).max(3) }).strict()).max(8) }).strict();
@@ -66,7 +68,7 @@ const reference = z.object({ key: z.string().min(1).max(120), resourceId: uuid, 
 export const savedCurriculumSchema = z.object({
   id: uuid, title, options: learningOptions, source: z.enum(['AI response', 'Curated plan']), model: z.string().max(100),
   archived: z.boolean(), references: z.array(reference).min(1).max(8), gaps: z.array(z.string().max(300)).max(10),
-  lessons: z.array(lessonSchema.omit({ citations: true }).extend({ id: uuid, evidenceIds: z.array(z.string().max(120)).min(1).max(3) })).min(1).max(7),
+  lessons: z.array(lessonSchema.omit({ citations: true }).extend({ id: uuid, evidenceIds: z.array(z.string().max(120)).min(1).max(3) })).min(1).max(MAX_LEARNING_DAYS),
 }).superRefine((plan, ctx) => {
   const fail = (message: string) => ctx.addIssue({ code: 'custom', message });
   if (plan.lessons.length !== plan.options.days || new Set(plan.lessons.map((l) => l.id)).size !== plan.lessons.length || new Set(plan.references.map((r) => r.key)).size !== plan.references.length) fail('Invalid curriculum identities.');

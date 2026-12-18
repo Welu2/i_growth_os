@@ -5,6 +5,7 @@ async function openTab(page: Page, name: string) {
 }
 async function start(page: Page) {
   await page.goto('/');
+  await page.getByRole('button', { name: 'Continue as guest', exact: true }).click();
   await page.getByLabel('What should we call you?').fill('Ada');
   await page.getByLabel('One thing you want to grow toward').fill('Learn to draw');
   await page.getByLabel('A small daily habit to help you get there').fill('Sketch one object');

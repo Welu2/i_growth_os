@@ -48,7 +48,7 @@ export async function runLiveChecks(config, { fetcher = fetch, preflight = check
     admin = { apikey: key, ...(key.startsWith('sb_secret_') ? {} : { Authorization: `Bearer ${key}` }) };
     const pub = { apikey: config.frontend.VITE_SUPABASE_ANON_KEY };
     const health = await requireRequest('Worker health', `${api}/health`, { headers: { Origin: origin } });
-    assert(health.data?.protocol === 6 && health.data.cloud && health.data.ai, 'Worker is not configured for protocol 6, cloud, and AI.');
+    assert(health.data?.protocol === 7 && health.data.cloud && health.data.ai, 'Worker is not configured for protocol 7, cloud, and AI.');
     assert(health.response.headers.get('Access-Control-Allow-Origin') === origin, 'Worker CORS does not match the application origin.');
     pass('Worker configuration and CORS');
     run = randomUUID();
@@ -73,8 +73,8 @@ export async function runLiveChecks(config, { fetcher = fetch, preflight = check
       return requireRequest('Application request', `${api}${path}`, { method: method ?? (body === undefined ? 'GET' : 'POST'), headers: { Authorization: `Bearer ${token}`, Origin: origin }, body });
     }
     async function sync(token, commands = []) {
-      const { data } = await appRequest(token, '/sync', { protocol: 6, commands });
-      assert(data?.protocol === 6 && Array.isArray(data.accepted) && Array.isArray(data.rejected) && Array.isArray(data.state?.ledger), 'Sync response did not match protocol 6.');
+      const { data } = await appRequest(token, '/sync', { protocol: 7, commands });
+      assert(data?.protocol === 7 && Array.isArray(data.accepted) && Array.isArray(data.rejected) && Array.isArray(data.state?.ledger), 'Sync response did not match protocol 7.');
       return data;
     }
     const onboard = command({ type: 'onboard', profile: { name: 'Integration check', companionName: 'Test sprout', companionType: 'seedling', timezone: 'UTC' }, goal: 'Complete test practice', habit: 'Test daily habit' });

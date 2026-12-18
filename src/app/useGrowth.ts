@@ -8,6 +8,11 @@ import { useAutomaticActivity } from './useAutomaticActivity';
 
 export function useGrowth(context: ActivityContext) {
   const [owner, setOwner] = useState('guest');
+  const [authReady, setAuthReady] = useState(!auth);
+  const [guestChosen, setGuestChosen] = useState(() => { try { return sessionStorage.getItem('growth-guest-chosen') === 'yes'; } catch { return false; } });
+  const chooseGuest = () => { setGuestChosen(true); try { sessionStorage.setItem('growth-guest-chosen', 'yes'); } catch { /* In-memory choice still works. */ } };
+  const leaveGuest = () => { setGuestChosen(false); try { sessionStorage.removeItem('growth-guest-chosen'); } catch { /* In-memory choice still works. */ } };
+
   const activeOwner = useRef('guest');
   const [recovery, setRecovery] = useState(() => new URLSearchParams(location.search).get('recovery') === '1');
   const [document, setDocument] = useState<Document>();
@@ -24,10 +29,10 @@ export function useGrowth(context: ActivityContext) {
       const previous = activeOwner.current;
       activeOwner.current = next;
       if (previous !== next) { setError(''); setNotice(''); setSyncing(false); }
-      setOwner(next);
+      setOwner(next); setAuthReady(true);
       if (event === 'PASSWORD_RECOVERY') setRecovery(true);
       if (event === 'SIGNED_OUT' && previous !== 'guest') {
-        setRecovery(false);
+        setRecovery(false); leaveGuest();
         void clearOwner(previous).catch(() => setError('Could not clear the signed-out workspace. Close this browser before sharing the device.'));
       }
     });
@@ -45,6 +50,16 @@ export function useGrowth(context: ActivityContext) {
     }).catch(() => setError('Your saved data could not be opened. Try allowing browser storage; do not clear it if you need to recover progress.'));
     return () => { cancelled = true; unsubscribe?.(); };
   }, [owner]);
+  async function signOut(scope: 'local' | 'global' = 'local') {
+    if (!auth || activeOwner.current === 'guest') return;
+    if (pending.length && !window.confirm('Some changes are not synced. Export a backup first if you need them. Sign out and clear this account’s local data?')) return;
+    try {
+      const previous = activeOwner.current;
+      const result = await auth.auth.signOut({ scope });
+      if (result.error) throw result.error;
+      await clearOwner(previous);
+    } catch (e) { setError(e instanceof Error ? e.message : 'Could not sign out. Please try again.'); }
+  }
   const sync = useCallback(async () => {
     if (owner === 'guest' || !navigator.onLine) return;
     setSyncing(true);
@@ -68,7 +83,7 @@ export function useGrowth(context: ActivityContext) {
     } catch (e) { if (activeOwner.current === owner) setError(e instanceof Error ? e.message : 'Could not save this change.'); return false; }
   }, [owner]);
   const activityStatus = useAutomaticActivity(owner, Boolean(document?.owner === owner && document?.state.profile && document?.state.preferences.tracking), context, document?.state.preferences.activityExclusions ?? [], dispatch);
-  return { recovery, setRecovery, activityStatus, owner, state: document?.owner === owner ? document.state : undefined, lastSynced: document?.owner === owner ? document.lastSynced : undefined, pending: pending.filter((p) => p.owner === owner), error, notice, online, syncing, dispatch, sync, setError, setNotice };
+  return { authReady, guestChosen, chooseGuest, leaveGuest, signOut, recovery, setRecovery, activityStatus, owner, state: document?.owner === owner ? document.state : undefined, lastSynced: document?.owner === owner ? document.lastSynced : undefined, pending: pending.filter((p) => p.owner === owner), error, notice, online, syncing, dispatch, sync, setError, setNotice };
 }
 function documentVisible() { return globalThis.document.visibilityState === 'visible'; }
 export type GrowthController = ReturnType<typeof useGrowth>;

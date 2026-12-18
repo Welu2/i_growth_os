@@ -3,6 +3,7 @@ test.use({ timezoneId: 'UTC' });
 async function start(page: Page) {
   await page.clock.setFixedTime(new Date('2026-10-25T12:00:00Z'));
   await page.goto('/');
+  await page.getByRole('button', { name: 'Continue as guest', exact: true }).click();
   await page.getByLabel('What should we call you?').fill('Ada');
   await page.getByLabel('One thing you want to grow toward').fill('Draw from life');
   await page.getByLabel('A small daily habit to help you get there').fill('Sketch one leaf');

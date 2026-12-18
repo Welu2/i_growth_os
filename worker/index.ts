@@ -10,7 +10,7 @@ import { discoverLearning, generateLearning, answerLearning } from './learning';
 
 async function sync(request: Request, env: Env, user: string) {
   const body = await boundedJson(request);
-  if (!body || typeof body !== 'object' || !('protocol' in body) || body.protocol !== 6) throw new HttpError(426, 'Update Growth OS before syncing. Your pending changes are safe.');
+  if (!body || typeof body !== 'object' || !('protocol' in body) || body.protocol !== 7) throw new HttpError(426, 'Update Growth OS before syncing. Your pending changes are safe.');
   const { commands } = z.object({ commands: z.array(commandSchema).max(50) }).parse(body);
   await reserve(env, user, 'sync', 3000, 100000);
   for (let attempt = 0; attempt < 5; attempt++) {
@@ -25,9 +25,9 @@ async function sync(request: Request, env: Env, user: string) {
         state = applyCommand(state, command); accepted.push(command.id);
       } catch (error) { rejected.push({ id: command.id, error: error instanceof z.ZodError ? 'This change exceeds an account limit or has invalid data.' : error instanceof Error ? error.message : 'Change could not be applied.' }); }
     }
-    if (!accepted.length) return json({ protocol: 6, state, revision, accepted, rejected });
+    if (!accepted.length) return json({ protocol: 7, state, revision, accepted, rejected });
     const committed = await supabase(env, '/rest/v1/rpc/commit_growth_document', 'POST', { p_owner: user, p_expected_revision: revision, p_state: state });
-    if (committed === true) return json({ protocol: 6, state, revision: revision + 1, accepted, rejected });
+    if (committed === true) return json({ protocol: 7, state, revision: revision + 1, accepted, rejected });
   }
   throw new HttpError(409, 'Another device is syncing. Please retry; changes will not be duplicated.');
 }
@@ -56,7 +56,7 @@ export default {
     if (request.method === 'OPTIONS') return cors(new Response(null, { status: 204, headers: { 'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS', 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Max-Age': '600' } }));
     try {
       const path = new URL(request.url).pathname;
-      if (path === '/health' && request.method === 'GET') return cors(json({ status: 'ok', cloud: Boolean(env.SUPABASE_URL && backendKeyReady(env.SUPABASE_SERVICE_ROLE_KEY)), ai: Boolean(env.GEMINI_API_KEY && env.GEMINI_MODEL), youtube: Boolean(env.YOUTUBE_API_KEY), protocol: 6 }));
+      if (path === '/health' && request.method === 'GET') return cors(json({ status: 'ok', cloud: Boolean(env.SUPABASE_URL && backendKeyReady(env.SUPABASE_SERVICE_ROLE_KEY)), ai: Boolean(env.GEMINI_API_KEY && env.GEMINI_MODEL), youtube: Boolean(env.YOUTUBE_API_KEY), protocol: 7 }));
       if (!env.SUPABASE_URL || !backendKeyReady(env.SUPABASE_SERVICE_ROLE_KEY)) throw new HttpError(503, 'Account services need a valid server credential. The app owner must finish backend setup.');
       const user = await authenticate(request, env);
       if (path === '/sync' && request.method === 'POST') return cors(await sync(request, env, user));

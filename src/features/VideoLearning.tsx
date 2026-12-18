@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import type { GrowthController } from '../app/useGrowth';
+import { AccountForm } from './AccountForm';
 import { Modal } from '../components/Modal';
 import { db } from '../data/database';
 import type { Transcript } from '../domain/transcripts';
@@ -16,6 +17,7 @@ function sourceLink(e: LearningEvidence) {
   return url.href;
 }
 export function VideoLearning({ app, sources, onClose }: { app: GrowthController; sources: Transcript[]; onClose: () => void }) {
+  const [signInOpen, setSignInOpen] = useState(false);
   const [options, setOptions] = useState<LearningOptions>({ ...zumbaOptions });
   const [mode, setMode] = useState<'plan' | 'ask'>('plan');
   const [question, setQuestion] = useState('');
@@ -41,7 +43,7 @@ export function VideoLearning({ app, sources, onClose }: { app: GrowthController
   function updateOptions(changes: Partial<LearningOptions>) { reset(); setEvidence([]); setResults([]); setSearched(false); setOptions({ ...options, ...changes }); }
   async function run(task: (signal: AbortSignal) => Promise<void>) {
     request.current?.abort(); const controller = new AbortController(); request.current = controller;
-    const timer = setTimeout(() => controller.abort(), 25000);
+    const timer = setTimeout(() => controller.abort(), 50000);
     setBusy(true); setError('');
     try { await task(controller.signal); }
     catch (e) { if (request.current === controller) setError(controller.signal.aborted ? 'Request stopped. You can try again.' : e instanceof Error ? e.message : 'This request could not finish.'); }
@@ -89,21 +91,22 @@ export function VideoLearning({ app, sources, onClose }: { app: GrowthController
   }
   const citationView = (citations: { evidenceId: string; quote: string }[]) => citations.map((c, i) => { const source = evidence.find((e) => e.id === c.evidenceId); return source && <blockquote key={`${c.evidenceId}:${i}`}><p>{c.quote}</p><a href={sourceLink(source)} target="_blank" rel="noopener noreferrer">{source.title}{source.start !== null ? ` · imported time ${runtime(source.start)}` : ''} ↗</a></blockquote>; });
   return <Modal title="Learn with videos" onClose={() => { request.current?.abort(); onClose(); }}>
-    <p>Choose a goal and a daily budget. Find videos, review the sources, then build a plan you can make your own.</p>
+    <p>Choose a goal and a daily budget. Open videos for a one-time session, or review the sources and build an optional plan of up to 30 days.</p>
     <fieldset disabled={busy || saving} className="stack video-learning">
       <label>Learning goal<input value={options.goal} onChange={(e) => updateOptions({ goal: e.target.value })} maxLength={500} placeholder="Learn Zumba" /></label>
-      <div className="two-column"><label>Daily minutes<input type="number" min={10} max={120} value={options.minutes} onChange={(e) => updateOptions({ minutes: Number(e.target.value) })} /></label><label>Number of days<select value={options.days} onChange={(e) => updateOptions({ days: Number(e.target.value) })}>{[1, 2, 3, 4, 5, 6, 7].map((d) => <option key={d}>{d}</option>)}</select></label></div>
+      <div className="two-column"><label>Daily minutes<input type="number" min={10} max={120} value={options.minutes} onChange={(e) => updateOptions({ minutes: Number(e.target.value) })} /></label><label>Number of days<input type="number" min={1} max={30} step={1} value={options.days} onChange={(e) => updateOptions({ days: Number(e.target.value) })} /></label></div>
       <div className="two-column"><label>Starting level<select value={options.level} onChange={(e) => updateOptions({ level: e.target.value as LearningOptions['level'] })}><option value="beginner">Beginner</option><option value="basic">Some basics</option><option value="intermediate">Intermediate</option></select></label><label>Plan language<input value={options.language} onChange={(e) => updateOptions({ language: e.target.value })} maxLength={35} /></label></div>
       <label className="toggle-row"><span>Reserve time for movement warm-up and cool-down</span><input type="checkbox" checked={options.warmup > 0} onChange={(e) => updateOptions({ warmup: e.target.checked ? 5 : 0, cooldown: e.target.checked ? 5 : 0 })} /></label>
       <p className="callout">{options.warmup > 0 ? `${options.warmup} min warm-up + ${options.minutes - options.warmup - options.cooldown} min learning and practice + ${options.cooldown} min cool-down.` : `${options.minutes} minutes for optional video and independent practice.`}</p>
-      {!validOptions && <p role="alert">Choose 10–120 daily minutes and leave at least five minutes for learning.</p>}
-      <div className="button-row"><button className="primary-button" disabled={!connected || !validOptions} onClick={() => void discover()}>Find videos for my goal</button><button className="secondary-button" onClick={starter}>Try curated Zumba starter</button></div>
-      {!connected && <p className="callout">{app.owner === 'guest' ? 'Sign in from Settings for live discovery and AI. The curated starter works as a guest.' : !app.online ? 'You are offline. Saved practice and the curated starter remain available.' : 'Connected learning needs the published API configuration.'}</p>}
+      {!validOptions && <p role="alert">Choose 1–30 whole days and 10–120 daily minutes. Leave at least five minutes for learning.</p>}
+      <div className="button-row"><button className="primary-button" disabled={!app.online || !validOptions} onClick={() => { if (app.owner === 'guest') setSignInOpen(true); else if (!cloudConfigured) setError('Connected learning needs the published API configuration.'); else void discover(); }}>Find videos for my goal</button><button className="secondary-button" onClick={starter}>Try curated Zumba starter</button></div>
+      {!connected && <p className="callout">{app.owner === 'guest' ? 'You are in guest mode. Find videos opens sign-in; the curated starter works without an account.' : !app.online ? 'You are offline. Saved practice and the curated starter remain available.' : 'Connected learning needs the published API configuration.'}</p>}
       {searched && !results.length && <p role="status">No available videos were found. Try a more specific goal or use saved transcripts.</p>}
       {results.length > 0 && <section className="stack"><h3>Choose your videos</h3><p>Provider titles and descriptions, not transcripts or visual analysis. Longer videos can be used in short portions.</p>{results.map((e) => <div key={e.id} className="learning-source"><label className="toggle-row"><span>{e.title} · {runtime(e.durationSeconds!)}</span><input type="checkbox" aria-label={`Choose ${e.title}`} checked={evidence.some((s) => s.id === e.id)} onChange={(event) => { reset(); setEvidence(event.target.checked ? [...evidence, e] : evidence.filter((s) => s.id !== e.id)); }} /></label><a href={e.url} target="_blank" rel="noopener noreferrer">Open on YouTube ↗</a></div>)}</section>}
       <details><summary>Use my saved transcripts</summary><div className="stack"><label>What would you like to do?<select value={mode} onChange={(e) => { reset(); setEvidence([]); setMode(e.target.value as 'plan' | 'ask'); }}><option value="plan">Build a curriculum</option><option value="ask">Ask a cited question</option></select></label>{mode === 'ask' && <label>Your question<textarea value={question} maxLength={1000} onChange={(e) => { reset(); setEvidence([]); setQuestion(e.target.value); }} /></label>}{sources.filter((s) => resources.some((r) => r.id === s.resourceId)).map((s) => <label className="toggle-row" key={s.resourceId}><span>{resources.find((r) => r.id === s.resourceId)?.title}</span><input type="checkbox" checked={selected.includes(s.resourceId)} disabled={!selected.includes(s.resourceId) && selected.length >= 5} onChange={(e) => { reset(); setEvidence([]); setSelected(e.target.checked ? [...selected, s.resourceId] : selected.filter((id) => id !== s.resourceId)); }} /></label>)}{!sources.length && <p>Add a transcript to a saved video in Library first. YouTube and TikTok links alone do not supply transcripts.</p>}<button className="secondary-button" disabled={!selected.length || (mode === 'ask' && question.trim().length < 3)} onClick={reviewLocal}>Review transcript excerpts</button></div></details>
       {evidence.length > 0 && <section className="stack"><h3>Review what AI will receive</h3><p className="fine-print">Only your goal/question, time settings and these excerpts are sent. Full transcripts, other notes and activity history are excluded. Excerpts may omit relevant content. Source text is not a verified analysis of the video.</p><details><summary>Read {evidence.length} selected excerpts</summary>{evidence.map((e) => <div className="learning-source" key={e.id}><strong>{e.title}</strong><span className="small">{e.kind === 'youtube-metadata' ? 'Provider metadata' : 'Imported transcript'}</span><p className="evidence-text">{e.text}</p></div>)}</details><label className="toggle-row"><span>Share these reviewed excerpts with the AI provider for this request</span><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} /></label><button className="primary-button" disabled={!connected || !current || !consent || !validOptions || plan?.source === 'Curated plan'} onClick={() => void generate()}>{mode === 'plan' ? 'Generate my video plan' : 'Ask about these excerpts'}</button></section>}
     </fieldset>
+    {signInOpen && app.owner === 'guest' && <Modal title="Sign in to find videos" onClose={() => setSignInOpen(false)}><p>Sign in for live YouTube discovery and AI. Your account has its own workspace; reopen Learn with videos after signing in.</p><AccountForm app={app} /></Modal>}
     {busy && <p role="status">Preparing your learning… <button className="subtle-button" onClick={() => request.current?.abort()}>Cancel request</button></p>}
     {!current && <p role="alert" className="error">A source was changed or removed. Review the latest excerpts before continuing.</p>}
     {error && <p role="alert" className="error">{error}</p>}

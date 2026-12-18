@@ -6,6 +6,7 @@ const configured = Boolean(publicConfig.VITE_SUPABASE_URL && publicConfig.VITE_S
 async function tab(page: Page, name: string) { await page.getByRole('button', { name, exact: true }).filter({ visible: true }).first().click(); }
 async function guest(page: Page) {
   await page.goto('/');
+  await page.getByRole('button', { name: 'Continue as guest', exact: true }).click();
   await page.getByLabel('What should we call you?').fill('Ada');
   await page.getByLabel('One thing you want to grow toward').fill('Learn chess');
   await page.getByLabel('A small daily habit to help you get there').fill('Review one move');
@@ -26,7 +27,7 @@ async function accountFixture(page: Page) {
   await page.route('**/sync', (route) => {
     const { commands } = route.request().postDataJSON() as { commands: Command[] };
     for (const command of commands) state = applyCommand(state, command);
-    return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ protocol: 6, state, revision: revision++, accepted: commands.map((command) => command.id), rejected: [] }) });
+    return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ protocol: 7, state, revision: revision++, accepted: commands.map((command) => command.id), rejected: [] }) });
   });
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Hey, Ada. Good to see you.' })).toBeVisible();

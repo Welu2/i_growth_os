@@ -5,6 +5,14 @@ Build a useful personal growth PWA with an animated companion, virtual game curr
 Status: local implementation delivered; connected-service rollout and the full release gate remain open. Product decisions include the October 15, 2026 clarification below. `AGENTS.md` governs implementation work.
 
 
+## Account entry and custom curriculum correction — 18 December 2026
+
+The user reported an unexplained seven-day cap, inactive discovery, confusing guest onboarding, and no obvious sign-out. Add an explicit welcome choice before guest onboarding; retain optional local guest use. Show guest status in the header and expose signed-in account/sign-out controls directly. Discovery opens authentication for guests. Sign-out clears private local records and returns to welcome; guest data remains separate.
+
+Replace fixed day options with a custom 1–30 whole-day input. Keep the curated week unchanged and require explicit plan review/save. Expand domain and provider limits consistently, bound long-plan output/time and retain quotas, citations, source ownership, independent practice, and daily time validation. Bump state/IndexedDB/sync to 7 so old clients receive an update-required response. Versions 1–6 migrate; v6 curricula, task identities, completion history, and rewards are preserved. Frontend/API must deploy together (or the optional Worker first).
+
+Validation: build, lint and Worker/Vercel type checks pass. All 159 unit/database/backend tests pass, including 30-day validation/save/reward checks and preservation of v6 curricula. Eighteen Android/iPhone browser checks pass for authentication, sign-out/private-data clearing, discovery/consent, transcripts, cancellation and curated offline persistence. Six final checks also pass for the 320px welcome screen, sign-out across reload and 32px text layout. Live 30-day AI output and the new hosted build remain unverified. A public health check returned HTTP 404; Vercel publication and configuration remain with the user.
+
 ## Phone testing and Vercel account setup
 
 The user deployed the frontend at `https://i-growth-os.vercel.app` and reported missing signup/login. A read-only mobile-browser inspection confirmed no Supabase URL in its bundle and no login control. Add visible guest account entry points, retain optional guest onboarding, and report unavailable Auth explicitly. Reuse the existing authenticated backend through a Vercel `/api/*` adapter, with matching runtime configuration, hosted security headers, and a build-time configuration check. This keeps one frontend, one backend and the same database; Cloudflare remains an alternative host. Prepare a private ignored environment import for the owner; do not expose or commit its values. Publishing and Vercel account access remain with the user.

@@ -5,6 +5,7 @@ async function tab(page: Page, name: string) { await page.getByRole('button', { 
 async function library(page: Page) { await tab(page, 'Learn'); await page.getByRole('button', { name: /^Library / }).click(); }
 async function setup(page: Page) {
   await page.goto('/');
+  await page.getByRole('button', { name: 'Continue as guest', exact: true }).click();
   await page.getByLabel('What should we call you?').fill('Ada');
   await page.getByLabel('One thing you want to grow toward').fill('Learn from videos');
   await page.getByLabel('A small daily habit to help you get there').fill('Practice a concept');

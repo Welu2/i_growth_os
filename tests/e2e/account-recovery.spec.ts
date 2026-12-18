@@ -3,6 +3,20 @@ import { loadEnv } from 'vite';
 const publicConfig = loadEnv('production', process.cwd(), 'VITE_');
 const configured = Boolean(publicConfig.VITE_SUPABASE_URL && publicConfig.VITE_SUPABASE_ANON_KEY && publicConfig.VITE_API_URL);
 
+test('welcome makes account and guest choices explicit on a narrow phone', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 850 });
+  await page.goto('/');
+  const signIn = page.getByRole('button', { name: 'Sign in', exact: true });
+  await expect(signIn).toBeVisible();
+  expect((await signIn.boundingBox())!.y).toBeLessThan(700);
+  await expect(page.getByRole('button', { name: 'Create account', exact: true })).toBeVisible();
+  await expect(page.getByLabel('What should we call you?')).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await page.screenshot({ path: `test-results/welcome-${test.info().project.name}.png` });
+  await page.getByRole('button', { name: 'Continue as guest' }).click();
+  await expect(page.getByLabel('What should we call you?')).toBeVisible();
+});
+
 test('password reset requests use a recovery redirect and show provider failures', async ({ page }) => {
   test.skip(!configured, 'Public auth configuration is required for this simulated auth journey.');
   let requests = 0;
@@ -13,6 +27,7 @@ test('password reset requests use a recovery redirect and show provider failures
     await route.fulfill({ status: requests === 1 ? 200 : 429, contentType: 'application/json', body: requests === 1 ? '{}' : JSON.stringify({ msg: 'Email limit reached', error_code: 'over_email_send_rate_limit' }) });
   });
   await page.goto('/');
+  await page.getByRole('button', { name: 'Continue as guest', exact: true }).click();
   await page.getByLabel('What should we call you?').fill('Ada');
   await page.getByLabel('One thing you want to grow toward').fill('Draw');
   await page.getByLabel('A small daily habit to help you get there').fill('Sketch');
@@ -64,7 +79,7 @@ test('an existing user can reach sign-in and recovery before guest onboarding', 
   await dialog.getByRole('button', { name: 'Send password reset email' }).click();
   await expect(dialog.getByRole('status')).toContainText('password-reset email will arrive');
   await page.getByRole('button', { name: 'Close dialog' }).click();
-  await expect(page.getByLabel('What should we call you?')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Continue as guest' })).toBeVisible();
 });
 
 

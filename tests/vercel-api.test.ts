@@ -11,12 +11,12 @@ it('routes same-domain API health without exposing credentials', async () => {
   const response = await handler.fetch(new Request('https://growth.example/api/health'));
   expect(response.status).toBe(200);
   const text = await response.text();
-  expect(text).toContain('"protocol":6'); expect(text).not.toContain('sb_secret');
+  expect(text).toContain('"protocol":7'); expect(text).not.toContain('sb_secret');
 });
 it('preserves request bodies and rejects unauthenticated or foreign-origin writes', async () => {
   configure(); const fetcher = vi.fn(); vi.stubGlobal('fetch', fetcher);
   for (const [origin, status] of [['https://growth.example', 401], ['https://foreign.example', 403]] as const) {
-    const response = await handler.fetch(new Request('https://growth.example/api/sync', { method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' }, body: JSON.stringify({ protocol: 6, commands: [] }) }));
+    const response = await handler.fetch(new Request('https://growth.example/api/sync', { method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' }, body: JSON.stringify({ protocol: 7, commands: [] }) }));
     expect(response.status).toBe(status);
   }
   expect(fetcher).not.toHaveBeenCalled();

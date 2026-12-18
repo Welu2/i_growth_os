@@ -21,6 +21,22 @@ describe('video curricula and evidence', () => {
     state = applyCommand(state, command({ type: 'curriculum.archive', id: plan.id }));
     expect(state.curricula[0].archived).toBe(true); expect(state.ledger).toHaveLength(1);
   });
+  it('saves a custom 30-day curriculum and migrates v6 without losing completed practice', () => {
+    const { draft, evidence } = zumbaStarter();
+    draft.lessons = Array.from({ length: 30 }, (_, i) => ({ ...draft.lessons[i % 7], day: i + 1, prerequisites: i ? [i] : [] }));
+    const options = { ...zumbaOptions, days: 30 };
+    const plan = prepareCurriculum(draft, options, evidence, 'AI response', 'fixture');
+    let state = applyCommand(initialState(), command({ type: 'curriculum.save', curriculum: plan }));
+    state = applyCommand(state, command({ type: 'exercise.complete', id: plan.lessons[29].id }));
+    state = applyCommand(state, command({ type: 'curriculum.save', curriculum: plan }));
+    expect(state.exercises).toHaveLength(30); expect(state.ledger).toHaveLength(1);
+    expect(() => prepareCurriculum(draft, { ...options, days: 31 }, evidence, 'AI response', 'fixture')).toThrow();
+    const week = zumbaStarter().plan;
+    const previous = applyCommand(initialState(), command({ type: 'curriculum.save', curriculum: week }));
+    const migrated = persistedStateSchema.parse({ ...previous, schemaVersion: 6 });
+    expect(migrated.schemaVersion).toBe(7); expect(migrated.curricula).toEqual(previous.curricula);
+    expect(migrated.exercises).toEqual(previous.exercises); expect(migrated.ledger).toEqual(previous.ledger);
+  });
   it('reuses an existing canonical link and rejects task collisions with no partial writes', () => {
     const { plan } = zumbaStarter(); const id = crypto.randomUUID();
     let state = applyCommand(initialState(), command({ type: 'resource.add', id, title: 'My saved introduction', url: 'https://youtu.be/uiHImRyj8F4' }));

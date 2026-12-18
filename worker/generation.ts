@@ -10,7 +10,7 @@ export async function generateJson(request: Request, env: Env, user: string, ins
   const controller = new AbortController();
   const abort = () => controller.abort();
   request.signal.addEventListener('abort', abort);
-  const timer = setTimeout(abort, 18_000);
+  const timer = setTimeout(abort, maxOutputTokens > 5000 ? 35_000 : 18_000);
   try {
     if (request.signal.aborted) throw new HttpError(408, 'Request cancelled.');
     await reserve(env, user, 'ai', positiveLimit(env.AI_USER_DAILY_LIMIT, 10, 100), positiveLimit(env.AI_GLOBAL_DAILY_LIMIT, 100, 10000));
@@ -23,7 +23,7 @@ export async function generateJson(request: Request, env: Env, user: string, ins
     const reader = response.body?.getReader();
     if (!reader) throw new HttpError(502, 'Empty AI response.');
     let size = 0; const chunks: Uint8Array[] = [];
-    for (;;) { const { value, done } = await reader.read(); if (done) break; size += value.byteLength; if (size > 65536) { await reader.cancel(); throw new HttpError(502, 'AI output exceeded its limit.'); } chunks.push(value); }
+    for (;;) { const { value, done } = await reader.read(); if (done) break; size += value.byteLength; if (size > (maxOutputTokens > 5000 ? 131072 : 65536)) { await reader.cancel(); throw new HttpError(502, 'AI output exceeded its limit.'); } chunks.push(value); }
     const bytes = new Uint8Array(size); let offset = 0;
     for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
     const provider = z.object({ candidates: z.array(z.object({ finishReason: z.string(), content: z.object({ parts: z.array(z.object({ text: z.string().optional(), thought: z.boolean().optional() })) }) })).min(1) }).parse(JSON.parse(new TextDecoder().decode(bytes)));
