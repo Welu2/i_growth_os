@@ -5,6 +5,14 @@ Build a useful personal growth PWA with an animated companion, virtual game curr
 Status: local implementation delivered; connected-service rollout and the full release gate remain open. Product decisions include the October 15, 2026 clarification below. `AGENTS.md` governs implementation work.
 
 
+## Inline discovery video previews — 19 December 2026
+
+The user requested watching discovered videos without opening an external page. Add thumbnail cards with duration, title, an inline **Watch here** player and a separate **Use in my plan** selection. One preview is mounted at a time; switching videos, replacing results or closing the learning dialog removes it. Use canonical validated video URLs, YouTube's privacy-enhanced embed host, inline mobile playback and no autoplay. Keep original links for provider-blocked embeds, offline feedback and existing review/consent requirements. Discovery playback does not create saved resources, playback records, curricula or rewards.
+
+Allow only `https://i.ytimg.com` as the added image origin in both Vercel and Cloudflare security headers; no video-stream caching changes. Browser checks cover thumbnails under the production image/frame policy, inline player switching/cleanup, retained selection, focus restoration, no new tab, no coins, and 320px enlarged-text layout. The first policy test blocked the separate local mock API port; the fixture now explicitly allows that local origin without relaxing production image/frame rules. Screenshot review moved duration out of the thumbnail to avoid overlap with enlarged play-button text. Provider images and players are simulated in these checks; real playback availability remains provider-controlled and hosted UI verification follows deployment.
+
+Validation: build and lint pass. Nine targeted desktop/Android/iPhone browser checks pass across the runs: six existing discovery/plan/cancellation checks and three inline-preview checks, with the latter repeated after the final layout adjustment. Desktop and enlarged-phone screenshots were reviewed. The initial build caught a removed formatting import still used by transcript citations; it was restored before validation completed. The existing large-bundle warning remains.
+
 ## Nested Vercel API routes — 19 December 2026
 
 Live health now returns HTTP 200/protocol 7, but POST `/api/learning/discover` returned Vercel's plain-text 404 `NOT_FOUND` before reaching the application. The standalone dynamic API file handles one path segment rather than the nested routes used by learning. Add explicit file-based entries for `learning/discover`, `learning/plan`, `learning/ask` and `youtube/search`, all re-exporting the existing adapter. Keep authorization, CORS, provider budgets, validation and request bodies in the shared backend.

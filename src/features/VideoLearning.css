@@ -3,6 +3,20 @@
 .video-learning summary { cursor: pointer; padding-block: .6rem; }
 .learning-source { padding: .9rem; border: 1px solid var(--control-line); border-radius: 1rem; min-width: 0; }
 .learning-source a, .draft blockquote a { overflow-wrap: anywhere; }
+.learning-video-card { padding: 0; overflow: hidden; background: var(--panel); }
+.learning-video-preview { position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 16 / 9; padding: 0; border: 0; border-radius: 0; background: #1b1b18; color: #fff; overflow: hidden; }
+.learning-video-preview img { position: absolute; width: 100%; height: 100%; object-fit: cover; }
+.learning-video-preview img[hidden] { display: none; }
+.learning-video-preview:focus-visible { outline-offset: -4px; }
+.learning-video-play { position: relative; display: inline-flex; align-items: center; gap: .6rem; padding: .75rem 1rem; border-radius: 2rem; background: #171712e8; color: #fff; box-shadow: 0 2px 16px #0004; }
+.learning-video-meta { color: var(--muted); font-size: .875rem; }
+.learning-video-player iframe { display: block; width: 100%; aspect-ratio: 16 / 9; min-height: 200px; border: 0; background: #1b1b18; }
+.learning-video-player > button { display: flex; align-items: center; gap: .4rem; margin: .35rem .75rem 0 auto; }
+.learning-video-info { padding: .9rem 1rem; display: grid; gap: .6rem; }
+.learning-video-info h4 { margin: 0; line-height: 1.5; overflow-wrap: anywhere; }
+.learning-video-info .toggle-row { margin: 0; }
+.learning-video-original { display: inline-flex; align-items: center; min-height: 44px; width: fit-content; font-size: .875rem; }
+.learning-video-info .fine-print { margin: 0; }
 .evidence-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .9rem; }
 .draft blockquote { margin: .75rem 0; padding: .65rem 1rem; border-left: 3px solid var(--accent); overflow-wrap: anywhere; }
 .draft .assignment-draft h4 { margin: 0; }

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 import { loadEnv } from 'vite';
 import { applyCommand, initialState, type Command } from '../../src/domain/model';
 import { zumbaStarter } from '../../src/domain/zumbaStarter';
@@ -25,6 +26,55 @@ async function accountFixture(page: Page) {
 }
 
 async function openLearning(page: Page) { await page.getByRole('button', { name: 'Learn with videos', exact: true }).click(); return page.getByRole('dialog', { name: 'Learn with videos', exact: true }); }
+
+test('search results preview videos inline, keep selection, and stop previous players', async ({ page, context }) => {
+  test.skip(!configured, 'Public configuration needed for simulated account.');
+  const hosting = JSON.parse(readFileSync('vercel.json', 'utf8')) as { headers: { headers: { key: string; value: string }[] }[] };
+  const policy = hosting.headers.flatMap((entry) => entry.headers).find((header) => header.key === 'Content-Security-Policy')!.value;
+  expect(readFileSync('public/_headers', 'utf8')).toContain(policy);
+  // Local API fixtures use another port; image/frame permissions remain the production policy.
+  const fixtureOrigin = new URL(publicConfig.VITE_API_URL, 'http://localhost:4173').origin;
+  const localPolicy = policy.replace("connect-src 'self'", `connect-src 'self' ${fixtureOrigin}`);
+  await page.route('http://localhost:4173/', async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, headers: { ...response.headers(), 'content-security-policy': localPolicy } });
+  });
+  const { evidence } = zumbaStarter();
+  await page.route('**/learning/discover', (route) => route.fulfill({ json: { evidence: evidence.slice(0, 2) } }));
+  await page.route('https://i.ytimg.com/**', (route) => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="480" height="360"><rect width="480" height="360" fill="#494d35"/><circle cx="240" cy="160" r="90" fill="#747b4d"/></svg>' }));
+  await page.route('https://www.youtube-nocookie.com/embed/**', (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><html><body style="background:#151515;color:white">Video player fixture</body></html>' }));
+  await accountFixture(page); const dialog = await openLearning(page);
+  await dialog.getByRole('button', { name: 'Find videos for my goal' }).click();
+  const cards = dialog.locator('.learning-video-card');
+  await expect(cards).toHaveCount(2);
+  await expect(cards.first().locator('img')).toHaveAttribute('src', `https://i.ytimg.com/vi/${evidence[0].id}/hqdefault.jpg`);
+  await cards.first().scrollIntoViewIfNeeded();
+  await expect.poll(() => cards.first().locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+  await expect(dialog.locator('iframe')).toHaveCount(0);
+  await dialog.getByLabel(`Choose ${evidence[0].title}`, { exact: true }).check();
+  await dialog.getByRole('button', { name: `Watch here: ${evidence[0].title}`, exact: true }).click();
+  await expect(dialog.locator('iframe')).toHaveAttribute('src', `https://www.youtube-nocookie.com/embed/${evidence[0].id}?playsinline=1`);
+  await expect(dialog.getByLabel(`Choose ${evidence[0].title}`, { exact: true })).toBeChecked();
+  await dialog.getByRole('button', { name: `Watch here: ${evidence[1].title}`, exact: true }).click();
+  await expect(dialog.locator('iframe')).toHaveCount(1);
+  await expect(dialog.locator('iframe')).toHaveAttribute('title', `Preview: ${evidence[1].title}`);
+  expect(context.pages()).toHaveLength(1);
+  await dialog.getByRole('button', { name: 'Close preview', exact: true }).click();
+  await expect(dialog.locator('iframe')).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: `Watch here: ${evidence[1].title}`, exact: true })).toBeFocused();
+  await cards.first().scrollIntoViewIfNeeded();
+  await page.screenshot({ path: `test-results/inline-video-normal-${test.info().project.name}.png` });
+  await page.setViewportSize({ width: 320, height: 850 });
+  await page.evaluate(() => { document.documentElement.style.fontSize = '24px'; });
+  await cards.first().scrollIntoViewIfNeeded();
+  expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+  await page.screenshot({ path: `test-results/inline-video-${test.info().project.name}.png` });
+  await dialog.getByRole('button', { name: `Watch here: ${evidence[0].title}`, exact: true }).click();
+  await dialog.getByRole('button', { name: 'Close dialog' }).click();
+  await expect(page.locator('iframe')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '0 Growth Coins. Open progress.' })).toBeVisible();
+});
+
 test('account menu signs out, clears private records and returns to an explicit welcome choice', async ({ page }) => {
   test.skip(!configured, 'Public configuration needed for simulated account.');
   await accountFixture(page);
