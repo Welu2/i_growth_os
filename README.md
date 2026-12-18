@@ -4,9 +4,9 @@ A personal growth PWA with daily habits, automatic in-app activity estimates, an
 
 ## Current verification and setup status
 
-The app includes video curricula, a curated twenty-minute daily Zumba starter, cited answers from reviewed transcripts, and optional personal Drive video upload. Build, lint, Worker types, 150 unit/database/backend tests and all 72 desktop/phone browser checks pass; see [the verification record](IMPLEMENTATION_PLAN.md#proposed-extension-video-rag-and-optional-curricula) for browser results and limitations.
+The app includes video curricula, a curated twenty-minute daily Zumba starter, cited answers from reviewed transcripts, and optional personal Drive video upload. Build, lint, Worker/Vercel types and 157 unit/database/backend tests pass. Twenty Safari/iPhone browser journeys and seven targeted Android journeys pass after the large-text header fix; see [the verification record](IMPLEMENTATION_PLAN.md#phone-testing-and-vercel-account-setup) for results and limitations.
 
-On 18 December 2026, real Supabase sign-in, session refresh, invalid-token rejection, YouTube discovery, and cross-account resource/database isolation passed. Required Growth tables and RPCs are now present. Discovery was fixed to reject redirects without using an unsupported Worker redirect mode. The configured Gemini model was replaced after generation returned 404; a direct structured generation request now passes. **The complete cited-answer and curriculum-save flow is not yet verified:** the latest retry stopped at a sync HTTP 503 after about ten seconds. Temporary test accounts were removed. Confirmation/recovery email, real Drive consent/upload, and physical-phone checks remain unverified. Nothing has been deployed.
+On 18 December 2026, live Supabase sign-in, session refresh, invalid-token rejection, YouTube discovery, cross-account resource/database isolation, a cited answer from synthetic imported test text, and seven-day Zumba curriculum generation/save/reload passed. Repeated curriculum saving created no duplicate tasks or rewards. The generated days were 15 minutes each, within the selected 20-minute maximum; videos remain optional. All temporary test accounts were removed. Gemini 3.1 Flash-Lite is configured locally after unavailable/overloaded model failures; provider output now has explicit daily video/practice bounds. These checks used the local backend connected to real providers. The user deployed the frontend to Vercel, but that inspected build lacks Supabase configuration. The updated Vercel API and environment setup still need deployment and verification. Real confirmation/recovery email, Drive consent/upload, and physical-phone checks remain open.
 
 ## Setup checklist for this version
 
@@ -17,7 +17,7 @@ You can use the new companion, colors, and automatic **in-app** activity without
 3. **Track other desktop apps, optionally:** follow [Desktop collection setup](#desktop-collection-setup). ActivityWatch collects automatically on your computer, but transfer into Growth OS currently requires an import. There is no live desktop connection in this release.
 4. **Use live AI and account sync:** follow [Connect accounts and live AI](#connect-accounts-and-live-ai). You need a Supabase project, a Google AI Studio API key, and a local or hosted Cloudflare Worker. Guest use and offline templates do not need these.
 5. **Add YouTube search, optionally:** enable YouTube Data API v3 in a Google Cloud project and set the Worker’s `YOUTUBE_API_KEY`. Pasted YouTube and TikTok links need no API key. TikTok account linking and watch history are not implemented.
-6. **Publish only after verification:** follow [Deployment preparation](#deployment-preparation), deploy the protocol-6 Worker before the matching frontend, and run the live checks listed there. This checkout has not been deployed.
+6. **Connect the hosted version:** for the existing site, follow [Vercel setup](#vercel-setup) to deploy frontend and API together. For Cloudflare hosting, deploy the protocol-6 Worker before its matching frontend. Verify the deployed services before inviting other users.
 
 The frontend is organized around one next step and a living companion garden. Today has a direct, self-reported completion action, a simple daily checklist, and optional activity estimates below. Tap the companion to greet it, switch its scene between moonlight and daylight, or complete an eligible activity to see a local celebration. These interactions work without AI; greetings and scene changes award nothing.
 
@@ -53,7 +53,7 @@ Open **Learn → Library → Save a video file to Google Drive**. Connect the Go
 
 This optional connector uses Google's [browser token flow](https://developers.google.com/identity/oauth2/web/guides/use-token-model), the narrow [drive.file scope](https://developers.google.com/workspace/drive/api/guides/api-specific-auth), and [resumable uploads](https://developers.google.com/workspace/drive/api/guides/manage-uploads). Tokens and upload sessions stay in memory, separate from Supabase, backups, and account sync. Retry within the open panel resumes the same file identity, including after a lost completion response. Closing or switching workspaces cancels work and clears local credentials; check Drive before starting a new upload. Disconnect revokes authorization; completed files remain in Drive. Google authorization is separate from Growth OS sign-in. Manage deletion and sharing in Drive. This does not download YouTube/TikTok streams, transcribe uploaded files, or add Drive files to RAG automatically.
 
-Owner setup: enable Google Drive API in your Google Cloud project, configure the OAuth consent screen and `drive.file` scope, create an OAuth **Web application** client, and register exact local/published JavaScript origins. Set its public ID as `VITE_GOOGLE_DRIVE_CLIENT_ID` in `.env.local` and your hosting build environment, then rebuild. No Google client secret belongs in the frontend. For personal testing, add your Google account as a test user; other people need access under the consent app's audience/publishing settings. Consult Google's [OAuth setup](https://developers.google.com/identity/oauth2/web/guides/get-google-api-clientid) before opening it to others. `public/_headers` permits the required Google Identity script/frame/style and API connections and uses `same-origin-allow-popups` for the authorization dialog. Ensure your host actually serves these headers; Vite preview does not emulate hosting header rules. A separate OAuth client ID is still needed for a real Drive verification in this checkout.
+Owner setup: enable Google Drive API in your Google Cloud project, configure the OAuth consent screen and `drive.file` scope, create an OAuth **Web application** client, and register exact local/published JavaScript origins. Set its public ID as `VITE_GOOGLE_DRIVE_CLIENT_ID` in `.env.local` and your hosting build environment, then rebuild. No Google client secret belongs in the frontend. For personal testing, add your Google account as a test user; other people need access under the consent app's audience/publishing settings. Consult Google's [OAuth setup](https://developers.google.com/identity/oauth2/web/guides/get-google-api-clientid) before opening it to others. `public/_headers` permits the required Google Identity script/frame/style and API connections and uses `same-origin-allow-popups` for the authorization dialog. Ensure your host actually serves these headers; Vite preview does not emulate hosting header rules. A public OAuth client ID is now saved locally; the hosted origin, consent audience, and real upload still need verification.
 
 ## Guided chess lessons
 
@@ -151,7 +151,7 @@ Replace the Gemini and YouTube keys shared in chat before public deployment; upd
 
 ### Check saved service configuration
 
-The latest continuation added support for both server-key formats and passed build, lint, Worker checks, and all 77 unit/database/backend tests. Live read-only checks passed for Auth settings, Gemini model metadata, and a YouTube public lookup. Reinspection of the user-identified root `.env` still found no saved role/server-secret key; `worker/.dev.vars` still has an empty role-key entry. Live authenticated checks remain blocked.
+The original missing-key and database blockers have been resolved locally. See the current verification record above; Vercel requires its own environment configuration.
 
 Run `npm run check:services` after saving `.env.local` and `worker/.dev.vars`. It reads those canonical files and prints only status labels and setup instructions. It checks public Auth settings, server-key format, required table access without requesting records, RPC metadata where available, Gemini model metadata, and a YouTube public lookup. A blocked prerequisite produces a nonzero exit status. It sends no email, creates no account, makes no AI generation request, applies no migration, and deploys nothing. Passing metadata checks do not prove real sign-in, generation quotas, synchronization, or playback.
 
@@ -173,7 +173,7 @@ A successful run establishes server/API behavior for this configuration, not rea
 
 ### General service setup
 
-The source includes the Worker, account UI, sync client, and database migration. Live services are not provisioned or deployed by this checkout. Do not place secrets in the browser environment.
+The source includes the shared backend, Vercel API adapter, account UI, sync client, and database migration. Local and hosting environment variables are separate. Do not place server secrets in browser variables.
 
 1. Create a Supabase project on an appropriate plan. Apply `supabase/migrations/202610130001_growth.sql` using the Supabase SQL editor or your migration workflow.
 2. Enable email/password authentication. Set allowed application URLs and configure reliable email delivery if email confirmation is enabled. Review the provider's current free limits before public use.
@@ -307,9 +307,33 @@ Tests cover automatic observation, pause/exclusions, concurrent minute deduplica
 
 Tests do not call paid AI or video APIs. Live provider credentials, deployed database/auth configuration, real Android installation, Firefox/Edge, and actual provider playback need separate verification before calling the release production-ready.
 
+## Vercel setup
+
+The frontend and the shared authenticated backend can now deploy together on Vercel. `api/[...path].ts` adapts `/api/*` requests to the same backend used by the Cloudflare Worker. Authentication, owner checks, SQL budgets and validation are unchanged. A separate Worker deployment is optional with this setup. `vercel.json` applies the security headers (Vercel does not use `public/_headers`) and checks required configuration before building.
+
+The public deployment inspected on 18 December 2026 had no Supabase configuration in its browser bundle, which hid the old welcome-screen login button. The updated UI always offers **Sign in** and **Create account** before onboarding, and **Sign in** in the guest header. If Auth is unconfigured, it explains that accounts are unavailable. Guest use remains optional and local.
+
+1. In Vercel → **i-growth-os → Settings → Environment Variables**, import the locally prepared `.env.vercel.local` for **Production**. This ignored file contains server credentials: keep it private, never commit it or paste it into chat. It includes only the allowlisted settings below, not the Google OAuth client secret.
+2. In Supabase → **Authentication → URL Configuration**, set Site URL to `https://i-growth-os.vercel.app` and add `https://i-growth-os.vercel.app/` and `https://i-growth-os.vercel.app/?recovery=1` as allowed redirects. Keep any local development redirects you still use.
+3. Deploy the updated source. Environment changes only take effect on a new deployment. `npm run check:api` checks the Vercel adapter locally. The Vercel build checks required configuration before running the normal build.
+4. Open `/api/health` on the deployed site: it should return JSON with protocol 6 and configured flags, not the app HTML. Then verify signup/confirmation, sign-in, sync, a YouTube search and reviewed AI generation on your phone. Health flags alone do not verify the services.
+
+| Setting | Value/source |
+| --- | --- |
+| `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | Public values from `.env.local` |
+| `VITE_API_URL` | `/api` |
+| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Server values from `worker/.dev.vars` |
+| `GEMINI_API_KEY`, `GEMINI_MODEL` | Server values from `worker/.dev.vars`; current local model is `gemini-3.1-flash-lite` |
+| `YOUTUBE_API_KEY` | Server-only YouTube key |
+| `ALLOWED_ORIGIN` | `https://i-growth-os.vercel.app` |
+| `AI_USER_DAILY_LIMIT`, `AI_GLOBAL_DAILY_LIMIT` | `10`, `100` |
+| `VITE_GOOGLE_DRIVE_CLIENT_ID` | Optional public OAuth Web client ID |
+
+Only the public values have a `VITE_` prefix. The private environment file was not uploaded by this agent. Google Drive also requires `https://i-growth-os.vercel.app` in its authorized JavaScript origins and your account in the OAuth test audience while the OAuth app is in testing. Supabase confirmation/recovery email and Drive consent still require live verification. See [Vercel environment setup](https://vercel.com/docs/environment-variables/managing-environment-variables) and [Node.js Functions](https://vercel.com/docs/functions/runtimes/node-js).
+
 ## Deployment preparation
 
-Frontend and API have separate Wrangler configurations. Nothing is deployed automatically.
+For Cloudflare hosting, frontend and API have separate Wrangler configurations. For the existing Vercel site, use [Vercel setup](#vercel-setup) above. Nothing is deployed automatically.
 
 - Apply the base SQL migration once to your active Supabase project; verify its RLS policies and service-only RPCs.
 - Deploy the protocol-6 API first. Rebuild the frontend with the published public Supabase URL/key and HTTPS API URL, then deploy the root `wrangler.jsonc` when ready.

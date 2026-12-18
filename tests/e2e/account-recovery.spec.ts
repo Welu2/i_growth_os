@@ -57,7 +57,7 @@ test('an existing user can reach sign-in and recovery before guest onboarding', 
   test.skip(!configured, 'Public auth configuration is required for this simulated auth journey.');
   await page.route('**/auth/v1/recover**', (route) => route.fulfill({ contentType: 'application/json', body: '{}' }));
   await page.goto('/');
-  await page.getByRole('button', { name: 'Sign in to an existing account' }).click();
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Your account' });
   await expect(dialog.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
   await dialog.getByLabel('Email', { exact: true }).fill('ada@example.test');
@@ -65,4 +65,21 @@ test('an existing user can reach sign-in and recovery before guest onboarding', 
   await expect(dialog.getByRole('status')).toContainText('password-reset email will arrive');
   await page.getByRole('button', { name: 'Close dialog' }).click();
   await expect(page.getByLabel('What should we call you?')).toBeVisible();
+});
+
+
+test('account creation is reachable before onboarding and handles confirmation', async ({ page }) => {
+  test.skip(!configured, 'Public auth configuration is required for this simulated journey.');
+  await page.route('**/auth/v1/signup**', async (route) => {
+    expect(route.request().postDataJSON().email).toBe('ada@example.test');
+    expect(new URL(route.request().url()).searchParams.get('redirect_to')).toBe('http://localhost:4173/');
+    await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ user: { id: '11111111-1111-4111-8111-111111111111' }, session: null }) });
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Create account', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Your account' });
+  await dialog.getByLabel('Email', { exact: true }).fill('ada@example.test');
+  await dialog.getByLabel('Password', { exact: true }).fill('test-password-123');
+  await dialog.getByRole('button', { name: 'Create account', exact: true }).click();
+  await expect(dialog.getByRole('status')).toContainText('Check your email');
 });

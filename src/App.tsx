@@ -7,6 +7,8 @@ import { Onboarding } from './features/Onboarding';
 import { Today } from './features/Today';
 import { PasswordRecovery } from './features/PasswordRecovery';
 import { GrowthFooter } from './components/GrowthFooter';
+import { Modal } from './components/Modal';
+import { AccountForm } from './features/AccountForm';
 const Learn = lazy(() => import('./features/Learn').then((m) => ({ default: m.Learn })));
 const Progress = lazy(() => import('./features/Progress').then((m) => ({ default: m.Progress })));
 const Settings = lazy(() => import('./features/Settings').then((m) => ({ default: m.Settings })));
@@ -17,6 +19,7 @@ export default function App() {
   const [tab, setTab] = useState<Tab>('today');
   const [progressView, setProgressView] = useState<'journey' | 'home' | 'activity'>('journey');
   const [assistant, setAssistant] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
   const app = useGrowth(assistant ? 'assistant' : tab);
   const [assistantResource, setAssistantResource] = useState<string>();
   const openAssistant = (resourceId?: string) => { setAssistantResource(resourceId); setAssistant(true); };
@@ -36,9 +39,9 @@ export default function App() {
   return <div className="app-shell"><a href="#main" className="skip-link">Skip to content</a>
     <header className="app-header"><a href="#" className="brand" onClick={(e) => { e.preventDefault(); setTab('today'); }} aria-label="Growth OS home"><span className="brand-mark"><Sprout size={24} strokeWidth={1.6} /></span><span>growth<span className="brand-light">os</span></span></a>
       {navigation()}
-      <div className="header-actions"><button className="icon-button theme-switch" aria-label={state.preferences.theme === 'dark' ? 'Switch to light appearance' : 'Switch to dark appearance'} onClick={() => void app.dispatch({ type: 'preferences', preferences: { theme: state.preferences.theme === 'dark' ? 'light' : 'dark' } })}>{state.preferences.theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}</button><button className="coin-balance" onClick={() => setTab('progress')} aria-label={`${balance(state)} Growth Coins. Open progress.`}><Coins size={17} />{balance(state)}</button><button className="profile-button" aria-label="Open your settings" onClick={() => setTab('settings')}>{state.profile.name[0].toUpperCase()}</button></div>
+      <div className="header-actions"><button className="icon-button theme-switch" aria-label={state.preferences.theme === 'dark' ? 'Switch to light appearance' : 'Switch to dark appearance'} onClick={() => void app.dispatch({ type: 'preferences', preferences: { theme: state.preferences.theme === 'dark' ? 'light' : 'dark' } })}>{state.preferences.theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}</button><button className="coin-balance" onClick={() => setTab('progress')} aria-label={`${balance(state)} Growth Coins. Open progress.`}><Coins size={17} />{balance(state)}</button>{app.owner === 'guest' ? <button className="account-button" onClick={() => setAccountOpen(true)}>Sign in</button> : <button className="profile-button" aria-label="Open your settings" onClick={() => setTab('settings')}>{state.profile.name[0].toUpperCase()}</button>}</div>
     </header>
     <main id="main" className="main-content"><Suspense fallback={<p className="loading-tab">Opening your space…</p>}><div className="page-enter" key={`${app.owner}:${tab}`}>{tab === 'today' && <Today app={app} openAssistant={() => openAssistant()} openLearn={() => setTab('learn')} openProgress={() => { setProgressView('activity'); setTab('progress'); }} openHome={() => { setProgressView('home'); setTab('progress'); }} />}{tab === 'learn' && <Learn app={app} openAssistant={openAssistant} />}{tab === 'progress' && <Progress app={app} initialView={progressView} />}{tab === 'settings' && <Settings app={app} />}</div></Suspense><GrowthFooter app={app} /></main>
     <button className="assistant-fab" aria-label="Assistant" onClick={() => openAssistant()}><Sparkles size={20} /><span>Ask for a little help</span></button>
-    {navigation(true)}{assistant && <Suspense fallback={null}><Assistant key={app.owner} resourceId={assistantResource} app={app} onClose={() => setAssistant(false)} /></Suspense>}{alerts}</div>;
+    {navigation(true)}{accountOpen && app.owner === 'guest' && <Modal title="Your account" onClose={() => setAccountOpen(false)}><p>Sign in or create an account to sync your devices and use connected learning. Guest progress stays separate.</p><AccountForm app={app} /></Modal>}{assistant && <Suspense fallback={null}><Assistant key={app.owner} resourceId={assistantResource} app={app} onClose={() => setAssistant(false)} /></Suspense>}{alerts}</div>;
 }

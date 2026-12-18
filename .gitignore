@@ -32,3 +32,5 @@ worker/.dev.vars
 playwright-report/
 test-results/
 coverage/
+
+.vercel/

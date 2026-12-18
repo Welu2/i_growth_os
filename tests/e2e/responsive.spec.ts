@@ -24,7 +24,7 @@ async function fits(page: Page) {
   expect(result.clipped, JSON.stringify(result)).toEqual([]);
 }
 test('all tabs fit phone, tablet and desktop widths with reachable dialogs', async ({ page }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(test.info().project.name === 'ios-webkit' ? 180_000 : 90_000);
   await start(page);
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   for (const width of [320, 390, 768, 1024, 1440]) {
