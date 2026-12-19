@@ -14,7 +14,7 @@ async function guest(page: Page) {
   await page.getByRole('button', { name: 'Start growing' }).click();
   await tab(page, 'Learn');
 }
-async function openChess(page: Page) { await page.getByRole('button', { name: 'Learn chess', exact: true }).click(); return page.getByRole('dialog', { name: 'Learn chess', exact: true }); }
+async function openChess(page: Page) { await page.getByRole('button', { name: /^Practice / }).click(); await page.getByRole('button', { name: 'Learn chess', exact: true }).click(); return page.getByRole('dialog', { name: 'Learn chess', exact: true }); }
 async function accountFixture(page: Page) {
   const user = { id: '11111111-1111-4111-8111-111111111111', aud: 'authenticated', role: 'authenticated', email: 'ada@example.test', app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() };
   const expiry = Math.floor(Date.now() / 1000) + 3600;

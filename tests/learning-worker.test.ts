@@ -58,6 +58,30 @@ describe('authenticated video learning', () => {
     expect(calls.filter((url) => url.includes('generativelanguage'))).toHaveLength(1);
     expect(calls.at(-1)).toContain('release_growth_ai_slot');
   });
+  it('searches the actual prompt with 12 results and bounded pagination without calling AI', async () => {
+    const f = fixture(); const original = f.fetcher.getMockImplementation()!;
+    const videos = Array.from({ length: 12 }, (_, i) => ({ ...metadata, id: `video${String(i).padStart(6, '0')}` }));
+    f.fetcher.mockImplementation(async (input, init) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith('/youtube/v3/search')) {
+        expect(url.searchParams.get('q')).toBe('20 minute Zumba workout');
+        expect(url.searchParams.get('maxResults')).toBe('12');
+        expect(url.searchParams.get('pageToken')).toBe('next-page');
+        expect(url.searchParams.has('videoDuration')).toBe(false);
+        return Response.json({ items: videos.map((v) => ({ id: { videoId: v.id } })), nextPageToken: 'last-page' });
+      }
+      if (url.pathname.endsWith('/youtube/v3/videos')) return Response.json({ items: videos });
+      return original(input, init);
+    });
+    const response = await worker.fetch(request('/learning/discover', { query: '20 minute Zumba workout', pageToken: 'next-page' }), env);
+    expect(response.status).toBe(200);
+    const data = await response.json() as { evidence: LearningEvidence[]; nextPageToken: string };
+    expect(data.evidence).toHaveLength(12); expect(data.nextPageToken).toBe('last-page');
+    expect(f.fetcher.mock.calls.some(([url]) => String(url).includes('generativelanguage'))).toBe(false);
+    const count = f.fetcher.mock.calls.filter(([url]) => String(url).includes('googleapis')).length;
+    expect((await worker.fetch(request('/learning/discover', { query: 'workout', pageToken: 'x'.repeat(513) }), env)).status).toBe(400);
+    expect(f.fetcher.mock.calls.filter(([url]) => String(url).includes('googleapis'))).toHaveLength(count);
+  });
   it('generates custom 30-day plans with bounded output and rejects day 31 before AI', async () => {
     const f = fixture(); const evidence = await lookupLearningVideos([metadata.id], request('/x', {}), env);
     const response = await worker.fetch(request('/learning/plan', { options: { ...zumbaOptions, days: 30 }, evidence }), env);

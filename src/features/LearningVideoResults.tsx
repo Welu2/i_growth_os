@@ -5,8 +5,8 @@ import type { LearningEvidence } from '../domain/videoLearning';
 import { runtime } from '../services/youtube';
 import { VideoPreview } from '../components/VideoPreview';
 
-export function LearningVideoResults({ results, evidence, online, onChoose }: {
-  results: LearningEvidence[]; evidence: LearningEvidence[]; online: boolean;
+export function LearningVideoResults({ results, evidence, online, selecting, onChoose }: {
+  results: LearningEvidence[]; evidence: LearningEvidence[]; online: boolean; selecting: boolean;
   onChoose: (source: LearningEvidence, checked: boolean) => void;
 }) {
   const feed = useRef<HTMLElement>(null);
@@ -21,6 +21,7 @@ export function LearningVideoResults({ results, evidence, online, onChoose }: {
   useEffect(() => {
     if (!feed.current) return;
     const root = feed.current.closest('dialog');
+    const scrollTarget = root ?? window;
     const previews = [...feed.current.querySelectorAll<HTMLElement>('[data-preview-id]')];
     const visible = new Map<string, number>();
     let preferred: string | null = null, timer: ReturnType<typeof setTimeout> | undefined;
@@ -50,12 +51,12 @@ export function LearningVideoResults({ results, evidence, online, onChoose }: {
     }, { root, rootMargin: '-80px 0px 0px 0px', threshold: [0, .25, .5, .65, .85, 1] });
     previews.forEach((node) => observer.observe(node));
     const scroll = () => { if (autoplay) preferred = null; clearTimeout(timer); timer = setTimeout(pick, 180); };
-    root?.addEventListener('scroll', scroll, { passive: true });
+    scrollTarget.addEventListener('scroll', scroll, { passive: true });
     document.addEventListener('visibilitychange', pick);
-    return () => { observer.disconnect(); clearTimeout(timer); root?.removeEventListener('scroll', scroll); document.removeEventListener('visibilitychange', pick); choosePreview.current = () => {}; };
+    return () => { observer.disconnect(); clearTimeout(timer); scrollTarget.removeEventListener('scroll', scroll); document.removeEventListener('visibilitychange', pick); choosePreview.current = () => {}; };
   }, [results, online, autoplay]);
   return <section className="learning-feed" ref={feed} aria-label="Video results">
-    <div className="learning-feed-heading"><div><h3>Explore your videos</h3><p>{results.length} videos · Watch now, make a plan when you’re ready.</p></div>
+    <div className="learning-feed-heading">{selecting && <p>{evidence.length} of 5 videos selected</p>}
       <label className="toggle-row learning-autoplay"><span>Autoplay previews</span><input type="checkbox" checked={autoplay} onChange={(event) => { setActive(null); setAutoplay(event.target.checked); }} /></label>
     </div>
     <div className="learning-video-grid">{results.map((source) => {
@@ -71,7 +72,7 @@ export function LearningVideoResults({ results, evidence, online, onChoose }: {
           </button>}
         </div>
         <div className="learning-video-info"><h4>{source.title}</h4><span className="learning-video-meta">{video.provider}{source.durationSeconds !== null && ` · ${runtime(source.durationSeconds)}`}</span>
-          <div className="learning-video-actions"><label className={`learning-video-select ${chosen ? 'chosen' : ''}`}><input type="checkbox" aria-label={`Choose ${source.title}`} checked={chosen} onChange={(event) => onChoose(source, event.target.checked)} />{chosen ? <Check size={17} aria-hidden="true" /> : <Plus size={17} aria-hidden="true" />}<span>{chosen ? 'Added to plan' : 'Add to plan'}</span></label>
+          <div className="learning-video-actions">{selecting && <label className={`learning-video-select ${chosen ? 'chosen' : ''}`}><input type="checkbox" aria-label={`Choose ${source.title}`} checked={chosen} disabled={!chosen && evidence.length >= 5} onChange={(event) => onChoose(source, event.target.checked)} />{chosen ? <Check size={17} aria-hidden="true" /> : <Plus size={17} aria-hidden="true" />}<span>{chosen ? 'Added to plan' : 'Add to plan'}</span></label>}
             <a className="learning-video-original" href={video.url} target="_blank" rel="noopener noreferrer" aria-label={`Open ${source.title} on ${video.provider}`}><ExternalLink size={17} aria-hidden="true" /> YouTube</a>
           </div>
           {!online && <p className="fine-print">Reconnect to watch this video.</p>}

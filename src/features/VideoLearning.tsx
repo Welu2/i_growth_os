@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import type { GrowthController } from '../app/useGrowth';
-import { Modal } from '../components/Modal';
 import { db } from '../data/database';
 import type { Transcript } from '../domain/transcripts';
 import { evidenceIsCurrent, evidenceSchema, learningOptions, prepareCurriculum, retrieveEvidence, savedCurriculumSchema, validateAnswer, validateCurriculum, type CurriculumDraft, type LearningAnswer, type LearningEvidence, type LearningOptions, type SavedCurriculum } from '../domain/videoLearning';
@@ -16,8 +15,11 @@ function sourceLink(e: LearningEvidence) {
   if (e.start !== null && url.hostname === 'www.youtube.com') url.searchParams.set('t', `${Math.floor(e.start)}s`);
   return url.href;
 }
-export function VideoLearning({ app, sources, onClose }: { app: GrowthController; sources: Transcript[]; onClose: () => void }) {
-  const [options, setOptions] = useState<LearningOptions>({ ...zumbaOptions });
+export function VideoLearning({ app, sources }: { app: GrowthController; sources: Transcript[] }) {
+  const [options, setOptions] = useState<LearningOptions>({ ...zumbaOptions, goal: '', warmup: 0, cooldown: 0 });
+  const [planning, setPlanning] = useState(false);
+  const [nextPage, setNextPage] = useState<string>();
+  const [searchQuery, setSearchQuery] = useState('');
   const [mode, setMode] = useState<'plan' | 'ask'>('plan');
   const [question, setQuestion] = useState('');
   const [results, setResults] = useState<LearningEvidence[]>([]);
@@ -39,7 +41,7 @@ export function VideoLearning({ app, sources, onClose }: { app: GrowthController
   const current = evidenceIsCurrent(evidence, sources, app.state!.resources);
   const validOptions = learningOptions.safeParse(options).success;
   function reset() { request.current?.abort(); setConsent(false); setPlan(undefined); setDraft(undefined); setAnswer(undefined); setSaved(false); setError(''); }
-  function updateOptions(changes: Partial<LearningOptions>) { reset(); setEvidence([]); setResults([]); setSearched(false); setOptions({ ...options, ...changes }); }
+  function updateOptions(changes: Partial<LearningOptions>) { reset(); setOptions({ ...options, ...changes }); }
   async function run(task: (signal: AbortSignal) => Promise<void>) {
     request.current?.abort(); const controller = new AbortController(); request.current = controller;
     const timer = setTimeout(() => controller.abort(), 50000);
@@ -48,11 +50,19 @@ export function VideoLearning({ app, sources, onClose }: { app: GrowthController
     catch (e) { if (request.current === controller) setError(controller.signal.aborted ? 'Request stopped. You can try again.' : e instanceof Error ? e.message : 'This request could not finish.'); }
     finally { clearTimeout(timer); if (request.current === controller) setBusy(false); }
   }
-  async function discover() {
-    reset(); setEvidence([]); setResults([]); setSearched(false);
+  async function discover(more = false) {
+    if (busy || saving) return;
+    if (app.owner === 'guest') { app.openAccount('signin'); return; }
+    if (!cloudConfigured) { setError('Video search is not configured yet.'); return; }
+    const query = more ? searchQuery : options.goal.trim();
+    if (query.length < 3) { setError('Enter at least three characters to search.'); return; }
+    if (!more) { reset(); setEvidence([]); setResults([]); setSearched(false); setNextPage(undefined); setSearchQuery(query); setPlanning(false); }
     await run(async (signal) => {
-      const data = z.object({ evidence: z.array(evidenceSchema).max(5) }).parse(await api('/learning/discover', learningOptions.parse(options), signal, undefined, app.owner));
-      if (!signal.aborted) { setResults(data.evidence); setSearched(true); }
+      const data = z.object({ evidence: z.array(evidenceSchema).max(12), nextPageToken: z.string().max(512).optional() }).parse(await api('/learning/discover', { query, ...(more && nextPage ? { pageToken: nextPage } : {}) }, signal, undefined, app.owner));
+      if (!signal.aborted) {
+        setResults((previous) => more ? [...previous, ...data.evidence.filter((item) => !previous.some((old) => old.id === item.id))].slice(0, 48) : data.evidence);
+        setNextPage(data.nextPageToken); setSearched(true);
+      }
     });
   }
   function reviewLocal() {
@@ -85,34 +95,43 @@ export function VideoLearning({ app, sources, onClose }: { app: GrowthController
     });
   }
   function starter() {
-    reset(); const data = zumbaStarter(); setOptions({ ...zumbaOptions }); setMode('plan'); setResults([]); setEvidence(data.evidence); setDraft(data.draft); setPlan(data.plan);
+    reset(); setPlanning(true); const data = zumbaStarter(); setOptions({ ...zumbaOptions }); setMode('plan'); setResults([]); setEvidence(data.evidence); setDraft(data.draft); setPlan(data.plan);
     setSaved(app.state!.curricula.some((p) => p.id === data.plan.id));
   }
   const citationView = (citations: { evidenceId: string; quote: string }[]) => citations.map((c, i) => { const source = evidence.find((e) => e.id === c.evidenceId); return source && <blockquote key={`${c.evidenceId}:${i}`}><p>{c.quote}</p><a href={sourceLink(source)} target="_blank" rel="noopener noreferrer">{source.title}{source.start !== null ? ` · imported time ${runtime(source.start)}` : ''} ↗</a></blockquote>; });
-  return <Modal className="learning-browser" title="Learn with videos" onClose={() => { request.current?.abort(); onClose(); }}>
-    <p className="learning-browser-intro">Find something worth learning. Watch a little, try it yourself, and build a plan if you want one.</p>
+  return <section className="learning-browser" aria-label="Video search">
+    <form className="video-search-form" onSubmit={(event) => { event.preventDefault(); void discover(); }}>
+      <label className="sr-only" htmlFor="video-search">What do you want to learn?</label>
+      <input id="video-search" type="search" value={options.goal} onChange={(event) => { reset(); setEvidence([]); setResults([]); setSearched(false); setPlanning(false); setNextPage(undefined); setOptions({ ...options, goal: event.target.value }); }} maxLength={500} minLength={3} required placeholder="Try ‘20 minute Zumba workout’" disabled={busy || saving} />
+      <button className="primary-button" aria-label="Search videos" disabled={busy || saving || !app.online}>Search</button>
+    </form>
+    {!connected && <p className="fine-print">{app.owner === 'guest' ? 'Sign in to search YouTube. Your saved practice is available without a search.' : !app.online ? 'You’re offline. Your saved practice and notes are still available.' : 'Video search needs the published API configuration.'}</p>}
+    {!searched && !busy && <div className="video-search-empty"><h2>What do you want to learn?</h2><p>Search for a topic or describe the video you want. Watch here, then create a curriculum if you want one.</p><div className="button-row">{['20 minute Zumba workout', 'Figma mobile app design step by step', 'Conversational English practice'].map((query) => <button key={query} className="secondary-button" onClick={() => { reset(); setOptions({ ...options, goal: query }); }}>{query}</button>)}</div></div>}
     <fieldset disabled={busy || saving} className="stack video-learning">
-      <label>Learning goal<input value={options.goal} onChange={(e) => updateOptions({ goal: e.target.value })} maxLength={500} placeholder="Learn Zumba" /></label>
-      <details className="learning-preferences" open={!searched}><summary>Learning preferences · {options.minutes} min a day · {options.days} days</summary><div className="stack"><div className="two-column"><label>Daily minutes<input type="number" min={10} max={120} value={options.minutes} onChange={(e) => updateOptions({ minutes: Number(e.target.value) })} /></label><label>Number of days<input type="number" min={1} max={30} step={1} value={options.days} onChange={(e) => updateOptions({ days: Number(e.target.value) })} /></label></div>
+      {searched && <div className="section-heading"><p>{results.length} videos for “{searchQuery}”</p><button className="secondary-button" onClick={() => { reset(); setMode('plan'); setPlanning(!planning); setEvidence([]); }}>{planning ? 'Just watch videos' : 'Create a curriculum'}</button></div>}
+      {planning && <section className="curriculum-options stack" aria-label="Curriculum settings"><h2>Your curriculum</h2><p>Choose up to five videos below, set your pace, then review your plan.</p>
+      <div className="stack"><div className="two-column"><label>Daily minutes<input type="number" min={10} max={120} value={options.minutes} onChange={(e) => updateOptions({ minutes: Number(e.target.value) })} /></label><label>Number of days<input type="number" min={1} max={30} step={1} value={options.days} onChange={(e) => updateOptions({ days: Number(e.target.value) })} /></label></div>
       <div className="two-column"><label>Starting level<select value={options.level} onChange={(e) => updateOptions({ level: e.target.value as LearningOptions['level'] })}><option value="beginner">Beginner</option><option value="basic">Some basics</option><option value="intermediate">Intermediate</option></select></label><label>Plan language<input value={options.language} onChange={(e) => updateOptions({ language: e.target.value })} maxLength={35} /></label></div>
       <label className="toggle-row"><span>Reserve time for movement warm-up and cool-down</span><input type="checkbox" checked={options.warmup > 0} onChange={(e) => updateOptions({ warmup: e.target.checked ? 5 : 0, cooldown: e.target.checked ? 5 : 0 })} /></label>
       <p className="callout">{options.warmup > 0 ? `${options.warmup} min warm-up + ${options.minutes - options.warmup - options.cooldown} min learning and practice + ${options.cooldown} min cool-down.` : `${options.minutes} minutes for optional video and independent practice.`}</p>
       {!validOptions && <p role="alert">Choose 1–30 whole days and 10–120 daily minutes. Leave at least five minutes for learning.</p>}
-      </div></details>
-      <div className="button-row learning-search-actions"><button className="primary-button" disabled={!app.online || !validOptions} onClick={() => { if (app.owner === 'guest') app.openAccount('signin'); else if (!cloudConfigured) setError('Connected learning needs the published API configuration.'); else void discover(); }}>Find videos for my goal</button><button className="secondary-button" onClick={starter}>Try curated Zumba starter</button></div>
-      {!connected && <p className="callout">{app.owner === 'guest' ? 'You are in guest mode. Find videos opens sign-in; the curated starter works without an account.' : !app.online ? 'You are offline. Saved practice and the curated starter remain available.' : 'Connected learning needs the published API configuration.'}</p>}
-      {searched && !results.length && <p role="status">No available videos were found. Try a more specific goal or use saved transcripts.</p>}
-      {results.length > 0 && <LearningVideoResults results={results} evidence={evidence} online={app.online} onChoose={(source, checked) => { reset(); setEvidence(checked ? [...evidence, source] : evidence.filter((item) => item.id !== source.id)); }} />}
+      </div></section>}
+      {searched && !results.length && <p role="status">No playable videos found. Try another search.</p>}
+      {results.length > 0 && <LearningVideoResults results={results} evidence={evidence} online={app.online} selecting={planning} onChoose={(source, checked) => { reset(); if (!checked || evidence.length < 5) setEvidence(checked ? [...evidence, source] : evidence.filter((item) => item.id !== source.id)); }} />}
+      {nextPage && results.length < 48 && <button className="secondary-button" onClick={() => void discover(true)}>Show more videos</button>}
+      {planning && <>
       <details><summary>Use my saved transcripts</summary><div className="stack"><label>What would you like to do?<select value={mode} onChange={(e) => { reset(); setEvidence([]); setMode(e.target.value as 'plan' | 'ask'); }}><option value="plan">Build a curriculum</option><option value="ask">Ask a cited question</option></select></label>{mode === 'ask' && <label>Your question<textarea value={question} maxLength={1000} onChange={(e) => { reset(); setEvidence([]); setQuestion(e.target.value); }} /></label>}{sources.filter((s) => resources.some((r) => r.id === s.resourceId)).map((s) => <label className="toggle-row" key={s.resourceId}><span>{resources.find((r) => r.id === s.resourceId)?.title}</span><input type="checkbox" checked={selected.includes(s.resourceId)} disabled={!selected.includes(s.resourceId) && selected.length >= 5} onChange={(e) => { reset(); setEvidence([]); setSelected(e.target.checked ? [...selected, s.resourceId] : selected.filter((id) => id !== s.resourceId)); }} /></label>)}{!sources.length && <p>Add a transcript to a saved video in Library first. YouTube and TikTok links alone do not supply transcripts.</p>}<button className="secondary-button" disabled={!selected.length || (mode === 'ask' && question.trim().length < 3)} onClick={reviewLocal}>Review transcript excerpts</button></div></details>
-      {evidence.length > 0 && <section className="stack"><h3>Review what AI will receive</h3><p className="fine-print">Only your goal/question, time settings and these excerpts are sent. Full transcripts, other notes and activity history are excluded. Excerpts may omit relevant content. Source text is not a verified analysis of the video.</p><details><summary>Read {evidence.length} selected excerpts</summary>{evidence.map((e) => <div className="learning-source" key={e.id}><strong>{e.title}</strong><span className="small">{e.kind === 'youtube-metadata' ? 'Provider metadata' : 'Imported transcript'}</span><p className="evidence-text">{e.text}</p></div>)}</details><label className="toggle-row"><span>Share these reviewed excerpts with the AI provider for this request</span><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} /></label><button className="primary-button" disabled={!connected || !current || !consent || !validOptions || plan?.source === 'Curated plan'} onClick={() => void generate()}>{mode === 'plan' ? 'Generate my video plan' : 'Ask about these excerpts'}</button></section>}
+      {evidence.length > 0 && <section className="stack"><h3>Review what AI will receive</h3><p className="fine-print">Only your goal/question, time settings and these excerpts are sent. Full transcripts, other notes and activity history are excluded. Excerpts may omit relevant content. Source text is not a verified analysis of the video.</p><details><summary>Read {evidence.length} selected excerpts</summary>{evidence.map((e) => <div className="learning-source" key={e.id}><strong>{e.title}</strong><span className="small">{e.kind === 'youtube-metadata' ? 'Provider metadata' : 'Imported transcript'}</span><p className="evidence-text">{e.text}</p></div>)}</details><label className="toggle-row"><span>Share these reviewed excerpts with the AI provider for this request</span><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} /></label><button className="primary-button" disabled={!connected || !current || !consent || (mode === 'plan' && !validOptions) || plan?.source === 'Curated plan'} onClick={() => void generate()}>{mode === 'plan' ? 'Generate my video plan' : 'Ask about these excerpts'}</button></section>}
+      </>}
+      {!searched && <details><summary>More learning options</summary><div className="button-row"><button className="secondary-button" onClick={starter}>Try curated Zumba starter</button><button className="subtle-button" onClick={() => setPlanning(true)}>Use saved transcripts</button></div></details>}
     </fieldset>
-    {busy && <p role="status">Preparing your learning… <button className="subtle-button" onClick={() => request.current?.abort()}>Cancel request</button></p>}
+    {busy && <p role="status">Working on your request… <button className="subtle-button" onClick={() => request.current?.abort()}>Cancel request</button></p>}
     {!current && <p role="alert" className="error">A source was changed or removed. Review the latest excerpts before continuing.</p>}
     {error && <p role="alert" className="error">{error}</p>}
     {current && answer && <section className="draft"><h3>Answer from your selected sources</h3>{answer.status === 'insufficient_evidence' ? <p>These excerpts do not support an answer. Visual movement questions need actual video analysis.</p> : answer.claims.map((c, i) => <div key={i}><p>{c.text}</p>{citationView(c.citations)}</div>)}</section>}
     {current && draft?.status === 'insufficient_evidence' && <p role="status">These excerpts do not cover your goal well enough to create a plan. Try other sources.</p>}
     {current && plan && <section className="draft stack"><span className="pill">{plan.source}</span><h3>Review your curriculum</h3><p>{plan.options.days} days · up to {plan.options.minutes} minutes daily. Video portions are optional; practice and review are what you complete.</p>{plan.gaps.map((gap, i) => <p className="callout" key={i}>{gap}</p>)}<fieldset disabled={saved || saving || busy} className="stack"><label>Plan title<input value={plan.title} maxLength={160} onChange={(e) => setPlan({ ...plan, title: e.target.value })} /></label>{plan.lessons.map((lesson, i) => <div key={lesson.id} className="assignment-draft stack"><h4>Day {lesson.day}: {lesson.title}</h4><label htmlFor={`lesson-practice-${lesson.id}`}>Practice for day {lesson.day}</label><textarea id={`lesson-practice-${lesson.id}`} value={lesson.instructions} maxLength={1400} onChange={(e) => setPlan({ ...plan, lessons: plan.lessons.map((l, n) => n === i ? { ...l, instructions: e.target.value } : l) })} /><div className="two-column"><label>Video minutes for day {lesson.day}<input type="number" min={0} max={120} value={lesson.videoMinutes} onChange={(e) => setPlan({ ...plan, lessons: plan.lessons.map((l, n) => n === i ? { ...l, videoMinutes: Number(e.target.value) } : l) })} /></label><label>Practice minutes for day {lesson.day}<input type="number" min={1} max={120} value={lesson.practiceMinutes} onChange={(e) => setPlan({ ...plan, lessons: plan.lessons.map((l, n) => n === i ? { ...l, practiceMinutes: Number(e.target.value) } : l) })} /></label></div><p>Total: {lesson.videoMinutes + lesson.practiceMinutes + plan.options.warmup + plan.options.cooldown} / {plan.options.minutes} minutes including warm-up/cool-down.</p><p>Done when: {lesson.criteria}</p><details><summary>Source evidence for day {lesson.day}</summary>{citationView(draft?.lessons[i]?.citations ?? [])}</details></div>)}</fieldset><p className="fine-print">Save the reviewed tasks and video links under your account sync settings. Raw excerpts and quotation text are not saved in the curriculum. Saving awards no XP or coins.</p>{!savedCurriculumSchema.safeParse(plan).success && <p role="alert">Each day needs practice time and must fit your daily budget.</p>}<button className="primary-button" disabled={saved || saving || busy || !savedCurriculumSchema.safeParse(plan).success} onClick={() => { setSaving(true); void app.dispatch({ type: 'curriculum.save', curriculum: plan }, 'Your video curriculum is saved to Practice.').then((ok) => { if (ok) setSaved(true); }).finally(() => setSaving(false)); }}>{saved ? 'Saved to Practice' : saving ? 'Saving curriculum…' : 'Save reviewed curriculum'}</button></section>}
-  </Modal>;
+  </section>;
 }
 
 export function SavedCurricula({ app }: { app: GrowthController }) {

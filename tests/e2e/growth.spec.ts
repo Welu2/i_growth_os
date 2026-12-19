@@ -21,6 +21,7 @@ test('guest progress, virtual currency, purchases and offline restart', async ({
   await expect(page.getByRole('button', { name: 'Complete Draw for ten minutes', exact: true })).toBeDisabled();
   await page.getByRole('button', { name: 'Complete goal Learn to sketch' }).click();
   await tab(page, 'Learn');
+  await page.getByRole('button', { name: /^Practice / }).click();
   await page.getByLabel('New practice task').fill('Sketch a cup'); await page.getByRole('button', { name: 'Add practice task' }).click();
   await page.getByRole('button', { name: 'Complete practice Sketch a cup' }).click();
   await tab(page, 'Progress');
@@ -37,9 +38,10 @@ test('guest progress, virtual currency, purchases and offline restart', async ({
   await expect(page.getByRole('heading', { name: 'Hey, Ada. Good to see you.' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Complete Draw for ten minutes', exact: true })).toBeDisabled();
   await tab(page, 'Learn');
+  await page.getByRole('button', { name: /^Practice / }).click();
   await page.getByLabel('New practice task').fill('Offline practice'); await page.getByRole('button', { name: 'Add practice task' }).click();
   await expect(page.getByText('Offline practice', { exact: true })).toBeVisible();
-  await page.reload(); await tab(page, 'Learn'); await expect(page.getByText('Offline practice', { exact: true })).toBeVisible();
+  await page.reload(); await tab(page, 'Learn'); await page.getByRole('button', { name: /^Practice / }).click(); await expect(page.getByText('Offline practice', { exact: true })).toBeVisible();
   expect(errors).toEqual([]);
 });
 test('resources, safe notes, explicit template assistant and mobile layout', async ({ page }) => {
@@ -49,6 +51,7 @@ test('resources, safe notes, explicit template assistant and mobile layout', asy
   await page.getByLabel('My notes').fill('<script>window.bad=true</script> A private note'); await page.getByRole('button', { name: 'Save notes' }).click();
   await expect(page.getByText('Notes saved.', { exact: true })).toBeVisible();
   await page.reload(); await tab(page, 'Learn'); await library(page); await expect(page.getByLabel('My notes')).toHaveValue('<script>window.bad=true</script> A private note');
+  await page.getByRole('button', { name: /^Practice / }).click();
   await page.getByRole('button', { name: 'Build a learning plan' }).click(); await page.getByLabel('What would you like help with?').fill('Learn to sketch');
   await expect(page.getByRole('button', { name: 'Ask AI', exact: true })).toBeDisabled();
   await page.getByRole('button', { name: 'Use offline template' }).click(); await expect(page.getByText('Offline template', { exact: true })).toBeVisible();

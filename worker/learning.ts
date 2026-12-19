@@ -17,7 +17,7 @@ async function youtube(env: Env, path: string, params: Record<string, string>, r
   return response.json();
 }
 export async function lookupLearningVideos(ids: string[], request: Request, env: Env): Promise<LearningEvidence[]> {
-  const result = z.object({ items: z.array(z.object({ id: youtubeId, snippet: z.object({ title: z.string(), channelTitle: z.string(), description: z.string(), liveBroadcastContent: z.string().optional() }), contentDetails: z.object({ duration: z.string() }), status: z.object({ embeddable: z.boolean(), privacyStatus: z.string(), uploadStatus: z.string() }) })).max(5) }).parse(await youtube(env, 'videos', { part: 'snippet,contentDetails,status', id: ids.join(',') }, request));
+  const result = z.object({ items: z.array(z.object({ id: youtubeId, snippet: z.object({ title: z.string(), channelTitle: z.string(), description: z.string(), liveBroadcastContent: z.string().optional() }), contentDetails: z.object({ duration: z.string() }), status: z.object({ embeddable: z.boolean(), privacyStatus: z.string(), uploadStatus: z.string() }) })).max(12) }).parse(await youtube(env, 'videos', { part: 'snippet,contentDetails,status', id: ids.join(',') }, request));
   const evidence: LearningEvidence[] = [];
   for (const video of result.items) {
     const seconds = durationSeconds(video.contentDetails.duration);
@@ -29,13 +29,18 @@ export async function lookupLearningVideos(ids: string[], request: Request, env:
   return evidence;
 }
 export async function discoverLearning(request: Request, env: Env, user: string) {
-  const options = learningOptions.parse(await boundedJson(request));
+  // Keep older deployed clients compatible while search is independent of plan settings.
+  const input = z.union([
+    z.object({ query: z.string().trim().min(3).max(500), pageToken: z.string().min(1).max(512).optional() }).strict().transform((input) => ({ ...input, limit: 12 })),
+    learningOptions.transform((options) => ({ query: options.goal, pageToken: undefined, limit: 5 })),
+  ]).parse(await boundedJson(request));
   await reserve(env, user, 'youtube', 5, 80);
-  const maxSeconds = (options.minutes - options.warmup - options.cooldown) * 60;
-  const results = z.object({ items: z.array(z.object({ id: z.object({ videoId: youtubeId }) })).max(5) }).parse(await youtube(env, 'search', { part: 'snippet', type: 'video', q: `${options.goal} ${options.level} tutorial`.slice(0, 150), maxResults: '5', videoEmbeddable: 'true', ...(maxSeconds < 240 ? { videoDuration: 'short' } : {}), safeSearch: 'strict' }, request));
-  const evidence = results.items.length ? await lookupLearningVideos(results.items.map((v) => v.id.videoId), request, env) : [];
-  // Longer resources remain usable as explicitly budgeted excerpts; never mislabel their runtime.
-  return json({ evidence, checkedAt: Date.now() });
+  const results = z.object({ items: z.array(z.object({ id: z.object({ videoId: youtubeId }) })).max(12), nextPageToken: z.string().max(512).optional() }).parse(await youtube(env, 'search', {
+    part: 'snippet', type: 'video', q: input.query, maxResults: String(input.limit), videoEmbeddable: 'true', safeSearch: 'strict',
+    ...(input.pageToken ? { pageToken: input.pageToken } : {}),
+  }, request));
+  const evidence = results.items.length ? await lookupLearningVideos([...new Set(results.items.map((v) => v.id.videoId))], request, env) : [];
+  return json({ evidence, nextPageToken: results.nextPageToken, checkedAt: Date.now() });
 }
 async function ownedTranscripts(evidence: LearningEvidence[], env: Env, user: string) {
   const selected = evidence.filter((e) => e.kind === 'imported-transcript');

@@ -25,7 +25,15 @@ async function accountFixture(page: Page) {
   await tab(page, 'Learn');
 }
 
-async function openLearning(page: Page) { await page.getByRole('button', { name: 'Learn with videos', exact: true }).click(); return page.getByRole('dialog', { name: 'Learn with videos', exact: true }); }
+async function openLearning(page: Page) {
+  await page.getByRole('button', { name: 'Videos', exact: true }).click();
+  const area = page.getByRole('region', { name: 'Video search', exact: true });
+  if (!(await area.getByLabel('What do you want to learn?').inputValue())) await area.getByLabel('What do you want to learn?').fill('20 minute Zumba workout');
+  return area;
+}
+async function practice(page: Page) { await page.getByRole('button', { name: /^Practice / }).click(); }
+async function moreOptions(page: Page) { await page.getByText('More learning options', { exact: true }).click(); }
+
 
 test('video feed autoplays muted on scroll, stops hidden players and respects reduced motion', async ({ page, context }) => {
   test.skip(!configured, 'Public configuration needed for simulated account.');
@@ -53,8 +61,9 @@ test('video feed autoplays muted on scroll, stops hidden players and respects re
     } }; window.onYouTubeIframeAPIReady();
   ` }));
   await accountFixture(page); const dialog = await openLearning(page);
-  expect((await dialog.boundingBox())!.width).toBe(page.viewportSize()!.width);
-  await dialog.getByRole('button', { name: 'Find videos for my goal' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(dialog.getByLabel('Daily minutes')).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Search videos' }).click();
   const cards = dialog.locator('.learning-video-card');
   await expect(cards).toHaveCount(3);
   const media = (index: number) => cards.nth(index).locator('.learning-video-media');
@@ -63,6 +72,7 @@ test('video feed autoplays muted on scroll, stops hidden players and respects re
   await expect(dialog.locator('iframe')).toHaveAttribute('title', `Preview: ${evidence[0].title}`);
   await expect.poll(() => page.evaluate(() => (window as Window & { previewCalls: string[][] }).previewCalls?.slice(0, 2))).toEqual([['mute', evidence[0].id], ['play', evidence[0].id]]);
   await expect(dialog.getByLabel('Autoplay previews')).toBeChecked();
+  await dialog.getByRole('button', { name: 'Create a curriculum', exact: true }).click();
   await dialog.getByLabel(`Choose ${evidence[0].title}`, { exact: true }).check();
   await page.screenshot({ path: `test-results/video-feed-${test.info().project.name}.png` });
   await page.setViewportSize({ width: 390, height: 850 });
@@ -90,9 +100,50 @@ test('video feed autoplays muted on scroll, stops hidden players and respects re
   await media(2).evaluate((element) => element.scrollIntoView({ block: 'center' }));
   expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
   await page.screenshot({ path: `test-results/video-feed-large-text-${test.info().project.name}.png` });
-  await dialog.getByRole('button', { name: 'Close dialog' }).click();
+  await practice(page);
   await expect(page.locator('iframe')).toHaveCount(0);
   await expect(page.getByRole('button', { name: '0 Growth Coins. Open progress.' })).toBeVisible();
+});
+
+test('Learn starts with search, loads more videos and keeps curriculum optional', async ({ page }) => {
+  test.skip(!configured, 'Public configuration needed for simulated account.');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const sample = zumbaStarter().evidence[0];
+  const videos = Array.from({ length: 13 }, (_, i) => ({ ...sample, id: `video${String(i).padStart(6, '0')}`, title: `Workout lesson ${i + 1}`, url: `https://www.youtube.com/watch?v=video${String(i).padStart(6, '0')}` }));
+  let searches = 0, generations = 0;
+  await page.route('**/learning/plan', (route) => { generations++; return route.fulfill({ status: 500, json: { error: 'Unexpected generation' } }); });
+  await page.route('**/learning/discover', (route) => {
+    searches++; const body = route.request().postDataJSON();
+    expect(body.query).toBe('20 minute Zumba workout');
+    expect(body.days).toBeUndefined();
+    return route.fulfill({ json: body.pageToken ? { evidence: [videos[11], videos[12]] } : { evidence: videos.slice(0, 12), nextPageToken: 'next-page' } });
+  });
+  await page.route('https://i.ytimg.com/**', (route) => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="480" height="360"><rect width="480" height="360" fill="#494d35"/></svg>' }));
+  await accountFixture(page);
+  const area = page.getByRole('region', { name: 'Video search', exact: true });
+  await expect(area).toBeVisible(); await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(area.getByLabel('Daily minutes')).toHaveCount(0);
+  await area.getByLabel('What do you want to learn?').fill('20 minute Zumba workout');
+  await area.getByLabel('What do you want to learn?').press('Enter');
+  await expect(area.locator('.learning-video-card')).toHaveCount(12);
+  await expect(area.getByRole('checkbox', { name: /^Choose / })).toHaveCount(0);
+  await area.getByRole('button', { name: 'Show more videos' }).click();
+  await expect(area.locator('.learning-video-card')).toHaveCount(13);
+  await expect(area.getByRole('button', { name: 'Show more videos' })).toHaveCount(0);
+  expect(searches).toBe(2); expect(generations).toBe(0);
+  await area.getByRole('button', { name: 'Create a curriculum', exact: true }).click();
+  await area.getByLabel('Number of days').fill('19');
+  await expect(area.getByLabel('Number of days')).toHaveValue('19');
+  for (const video of videos.slice(0, 5)) await area.getByLabel(`Choose ${video.title}`, { exact: true }).check();
+  await expect(area.getByLabel(`Choose ${videos[5].title}`, { exact: true })).toBeDisabled();
+  await area.getByRole('button', { name: 'Just watch videos', exact: true }).click();
+  await expect(area.getByLabel('Daily minutes')).toHaveCount(0);
+  await expect(area.locator('.learning-video-card')).toHaveCount(13);
+  await expect(area.getByRole('heading', { name: 'Review what AI will receive' })).toHaveCount(0);
+  expect(generations).toBe(0);
+  await page.setViewportSize({ width: 390, height: 850 });
+  await area.getByLabel('What do you want to learn?').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: `test-results/search-first-${test.info().project.name}.png` });
 });
 
 test('account menu signs out, clears private records and returns to an explicit welcome choice', async ({ page }) => {
@@ -124,34 +175,33 @@ test('curated Zumba week saves in-app, fits daily time, survives offline reload 
   await page.getByRole('button', { name: 'Meet your companion' }).click();
   await page.getByRole('button', { name: 'Start growing' }).click(); await tab(page, 'Learn');
   const dialog = await openLearning(page);
-  await dialog.getByLabel('Number of days').fill('19');
-  await expect(dialog.getByLabel('Number of days')).toHaveValue('19');
-  await expect(dialog.getByRole('button', { name: 'Find videos for my goal' })).toBeEnabled();
-  await dialog.getByRole('button', { name: 'Find videos for my goal' }).click();
+  await expect(dialog.getByRole('button', { name: 'Search videos' })).toBeEnabled();
+  await dialog.getByRole('button', { name: 'Search videos' }).click();
   await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.getByRole('button', { name: 'Back', exact: true }).click();
   await openLearning(page);
+  await moreOptions(page);
   await dialog.getByRole('button', { name: 'Try curated Zumba starter' }).click();
   await expect(dialog.getByText('Curated plan', { exact: true })).toBeVisible();
   await expect(dialog.getByText('Total: 20 / 20 minutes including warm-up/cool-down.')).toHaveCount(7);
   await dialog.getByLabel('Practice for day 1', { exact: true }).fill('Repeat one comfortable step and write what I learned.');
   await dialog.getByRole('button', { name: 'Save reviewed curriculum' }).click();
   await expect(dialog.getByRole('button', { name: 'Saved to Practice' })).toBeDisabled();
-  await dialog.getByRole('button', { name: 'Close dialog' }).click();
+  await practice(page);
   await expect(page.locator('.practice-task')).toHaveCount(7);
   await expect(page.getByRole('button', { name: '0 Growth Coins. Open progress.' })).toBeVisible();
   await page.getByRole('button', { name: 'Complete practice Day 1: Meet the basic steps', exact: true }).click();
   await expect(page.getByRole('button', { name: '10 Growth Coins. Open progress.' })).toBeVisible();
   await page.evaluate(async () => { await navigator.serviceWorker.ready; });
   await context.setOffline(true); await page.reload(); await tab(page, 'Learn');
-  await openLearning(page); await dialog.getByRole('button', { name: 'Try curated Zumba starter' }).click();
+  await openLearning(page); await moreOptions(page); await dialog.getByRole('button', { name: 'Try curated Zumba starter' }).click();
   await expect(dialog.getByRole('button', { name: 'Saved to Practice' })).toBeDisabled();
   await page.setViewportSize({ width: 320, height: 850 });
   await page.evaluate(() => { document.documentElement.style.fontSize = '24px'; });
   expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
   await page.screenshot({ path: `test-results/video-learning-${test.info().project.name}.png` });
-  await dialog.getByRole('button', { name: 'Close dialog' }).click();
+  await practice(page);
   await expect(page.locator('.practice-task')).toHaveCount(7);
   await expect(page.getByRole('button', { name: '10 Growth Coins. Open progress.' })).toBeVisible();
 });
@@ -166,19 +216,20 @@ test('connected discovery requires sharing review, validates daily time edits, a
     return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ draft: { ...draft, lessons: draft.lessons.slice(0, 1) }, model: 'fixture-model' }) });
   });
   await accountFixture(page); const dialog = await openLearning(page);
-  await dialog.getByLabel('Number of days').fill('1');
-  await dialog.getByRole('button', { name: 'Find videos for my goal' }).click();
+  await dialog.getByRole('button', { name: 'Search videos' }).click();
+  await dialog.getByRole('button', { name: 'Create a curriculum', exact: true }).click();
   await dialog.getByLabel(`Choose ${evidence[0].title}`, { exact: true }).check();
+  await dialog.getByLabel('Number of days').fill('1');
   await expect(dialog.getByRole('button', { name: 'Generate my video plan' })).toBeDisabled(); expect(generations).toBe(0);
   await dialog.getByLabel('Share these reviewed excerpts with the AI provider for this request').check();
   await dialog.getByRole('button', { name: 'Generate my video plan' }).click();
   await expect(dialog.getByText('AI response', { exact: true })).toBeVisible();
-  await dialog.getByLabel('Practice minutes for day 1', { exact: true }).fill('10');
+  await dialog.getByLabel('Practice minutes for day 1', { exact: true }).fill('30');
   await expect(dialog.getByRole('button', { name: 'Save reviewed curriculum' })).toBeDisabled();
   await dialog.getByLabel('Practice minutes for day 1', { exact: true }).fill('2');
   await dialog.getByRole('button', { name: 'Save reviewed curriculum' }).click();
   await expect(dialog.getByRole('button', { name: 'Saved to Practice' })).toBeDisabled();
-  await dialog.getByRole('button', { name: 'Close dialog' }).click();
+  await practice(page);
   await expect(page.locator('.practice-task')).toHaveCount(1); expect(generations).toBe(1);
 });
 
@@ -199,7 +250,7 @@ test('saved transcript questions show checked quotations without sharing other n
   await page.getByLabel('Transcript text', { exact: true }).fill('This lesson introduces salsa. Try a small basic pattern.');
   await page.getByRole('button', { name: 'Preview transcript' }).click(); await page.getByLabel('I may use this text and want to save it locally.').check();
   await page.getByRole('button', { name: 'Save local transcript', exact: true }).click(); await expect(page.getByRole('dialog')).toHaveCount(0);
-  const dialog = await openLearning(page); await dialog.getByText('Use my saved transcripts', { exact: true }).click();
+  const dialog = await openLearning(page); await moreOptions(page); await dialog.getByRole('button', { name: 'Use saved transcripts', exact: true }).click(); await dialog.getByText('Use my saved transcripts', { exact: true }).click();
   await dialog.getByLabel('What would you like to do?').selectOption('ask'); await dialog.getByLabel('Your question').fill('What does the lesson say about salsa?');
   await dialog.getByLabel('Salsa source', { exact: true }).check(); await dialog.getByRole('button', { name: 'Review transcript excerpts' }).click();
   await dialog.getByLabel('Share these reviewed excerpts with the AI provider for this request').check();
@@ -213,9 +264,9 @@ test('cancelled discovery cannot replace a changed goal', async ({ page }) => {
   let release: (() => void) | undefined; const { evidence } = zumbaStarter();
   await page.route('**/learning/discover', async (route) => { await new Promise<void>((resolve) => { release = resolve; }); await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ evidence }) }).catch(() => undefined); });
   await accountFixture(page); const dialog = await openLearning(page);
-  await dialog.getByRole('button', { name: 'Find videos for my goal' }).click();
+  await dialog.getByRole('button', { name: 'Search videos' }).click();
   await expect.poll(() => Boolean(release)).toBe(true); await dialog.getByRole('button', { name: 'Cancel request' }).click();
-  await dialog.getByLabel('Learning goal', { exact: true }).fill('Learn watercolor'); release?.();
-  await expect(dialog.getByLabel('Learning goal', { exact: true })).toHaveValue('Learn watercolor');
-  await expect(dialog.getByRole('heading', { name: 'Choose your videos' })).toHaveCount(0);
+  await dialog.getByLabel('What do you want to learn?', { exact: true }).fill('Learn watercolor'); release?.();
+  await expect(dialog.getByLabel('What do you want to learn?', { exact: true })).toHaveValue('Learn watercolor');
+  await expect(dialog.locator('.learning-video-card')).toHaveCount(0);
 });
