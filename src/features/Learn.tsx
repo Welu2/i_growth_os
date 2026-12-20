@@ -13,7 +13,8 @@ import { parseVideo, type GrowthState } from '../domain/model';
 import { Modal } from '../components/Modal';
 import { PracticeTask } from './PracticeTask';
 import { VideoPlayer } from '../components/VideoPlayer';
-import { VideoLearning, SavedCurricula } from './VideoLearning';
+import { VideoLearning } from './VideoLearning';
+import { Courses } from './Courses';
 import { GuidedChess } from './GuidedChess';
 function Resource({ resource, app, openAssistant, hidden, source, sourcesReady }: { source?: Transcript; sourcesReady: boolean; hidden?: boolean; resource: GrowthState['resources'][number]; app: GrowthController; openAssistant: (id?: string) => void }) {
   const [notes, setNotes] = useState(resource.notes);
@@ -52,6 +53,8 @@ export function Learn({ app, openAssistant }: { app: GrowthController; openAssis
     return () => subscription.unsubscribe();
   }, [app.owner]);
   const [view, setView] = useState<'videos' | 'practice' | 'library'>('videos');
+  const [activeCourse, setActiveCourse] = useState<string>();
+  const [personalOpen, setPersonalOpen] = useState(!app.state!.curricula.length);
   const [chess, setChess] = useState(false);
   const [drive, setDrive] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -59,18 +62,19 @@ export function Learn({ app, openAssistant }: { app: GrowthController; openAssis
   const [title, setTitle] = useState(''); const [url, setUrl] = useState(''); const [exercise, setExercise] = useState('');
   const [saving, setSaving] = useState(false);
   const state = app.state!;
+  const courseTaskIds = new Set(state.curricula.flatMap((course) => course.lessons.map((lesson) => lesson.id)));
+  const personalTasks = state.exercises.filter((task) => !courseTaskIds.has(task.id));
   const resources = state.resources.filter((r) => !r.deleted);
   const collections = [...new Set(resources.map((r) => r.collection).filter(Boolean))].sort((a, b) => a.localeCompare(b));
   const matches = resources.filter((r) => (!collectionFilter || r.collection === collectionFilter) && `${r.title} ${r.notes} ${r.collection}`.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
   let duplicate: GrowthState['resources'][number] | undefined;
   try { const video = parseVideo(url); duplicate = resources.find((r) => parseVideo(r.url).embed === video.embed); } catch { /* The save command reports invalid links. */ }
   return <div className="learn-page"><div className="page-intro learn-intro"><div><h1>Learn</h1><p>Find a video. Try something new.</p></div></div>
-    <div className="view-switch" aria-label="Learning views"><button aria-pressed={view === 'videos'} onClick={() => setView('videos')}><Search size={18} /> Videos</button><button aria-pressed={view === 'practice'} onClick={() => setView('practice')}><PencilLine size={18} /> Practice <span>{state.exercises.filter((e) => !e.completed).length}</span></button><button aria-pressed={view === 'library'} onClick={() => setView('library')}><BookOpen size={18} /> Library <span>{resources.length}</span></button></div>
-    {view === 'videos' && <VideoLearning key={app.owner} app={app} sources={sources} />}
-    <div className="learning-workspace" hidden={view !== 'practice'}><section className="practice-workspace"><div className="section-heading"><div><h2>Learn by doing.</h2><p>A sketch. A reflection. An idea put to work.</p></div><span className="pill">30 XP + 10 coins</span></div>
-      {!state.exercises.length && <div className="empty-state practice-empty"><span className="empty-orbit"><PencilLine size={38} strokeWidth={1.3} /></span><h3>What would you like to try?</h3><p>Give yourself one small exercise. Progress starts with practice.</p></div>}
-      <div className="button-row"><button className="secondary-button" onClick={() => openAssistant()}><Sparkles size={17} /> Build a learning plan</button><button className="secondary-button" onClick={() => setChess(true)}>Learn chess</button></div><SavedCurricula app={app} /><div className="list">{state.exercises.map((e) => <PracticeTask key={e.id} task={e} app={app} />)}</div><form className="inline-form" onSubmit={(e) => { e.preventDefault(); void app.dispatch({ type: 'exercise.add', id: crypto.randomUUID(), title: exercise }).then((ok) => { if (ok) setExercise(''); }); }}><input value={exercise} onChange={(e) => setExercise(e.target.value)} aria-label="New practice task" placeholder="One small thing to practice…" maxLength={160} required /><button className="icon-button" aria-label="Add practice task"><Plus size={20} /></button></form><p className="fine-print practice-note">Rewards recognize your practice. Watching videos doesn’t earn XP or coins.</p></section>
-      <aside className="learning-note"><span className="eyebrow">Something just for you</span><h2>Found something<br />you’d love to try?</h2><p>Save something useful in your library, then turn one idea into a practice step.</p><button className="text-button" onClick={() => setView('library')}>Explore your library <ArrowUpRight size={17} /></button><div className="note-illustration" aria-hidden="true"><BookOpen size={86} strokeWidth={.8} /><Sparkles size={26} /></div></aside></div><section className="library-workspace" hidden={view !== 'library'}>
+    <div className="view-switch" aria-label="Learning views"><button aria-pressed={view === 'videos'} onClick={() => setView('videos')}><Search size={18} /> Videos</button><button aria-pressed={view === 'practice'} onClick={() => setView('practice')}><PencilLine size={18} /> Courses <span>{state.curricula.filter((course) => !course.archived).length}</span></button><button aria-pressed={view === 'library'} onClick={() => setView('library')}><BookOpen size={18} /> Library <span>{resources.length}</span></button></div>
+    {view === 'videos' && <VideoLearning key={app.owner} app={app} sources={sources} onOpenCourse={(id) => { setActiveCourse(id); setView('practice'); }} />}
+    {view === 'practice' && <Courses app={app} activeId={activeCourse} onOpen={setActiveCourse} onCreate={() => setView('videos')} />}
+      <div hidden={view !== 'practice' || Boolean(activeCourse)}><details className="personal-practice" open={personalOpen} onToggle={(event) => setPersonalOpen(event.currentTarget.open)}><summary>Individual practice & tools</summary><div className="button-row"><button className="secondary-button" onClick={() => openAssistant()}><Sparkles size={17} /> Build a learning plan</button><button className="secondary-button" onClick={() => setChess(true)}>Learn chess</button></div><div className="list">{personalTasks.map((task) => <PracticeTask key={task.id} task={task} app={app} active={view === 'practice' && !activeCourse && personalOpen} />)}</div><form className="inline-form" onSubmit={(event) => { event.preventDefault(); void app.dispatch({ type: 'exercise.add', id: crypto.randomUUID(), title: exercise }).then((ok) => { if (ok) setExercise(''); }); }}><input value={exercise} onChange={(event) => setExercise(event.target.value)} aria-label="New practice task" placeholder="One small thing to practice…" maxLength={160} required /><button className="icon-button" aria-label="Add practice task"><Plus size={20} /></button></form></details></div>
+    <section className="library-workspace" hidden={view !== 'library'}>
       <div className="library-toolbar"><label className="search-field"><Search size={18} /><input aria-label="Search your library" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find something you saved…" /></label><button className="primary-button" onClick={() => setAdding(true)}><Plus size={18} /> Save a resource</button></div>
       <div className="button-row"><button className="secondary-button" onClick={() => setDrive(true)}>Save a video file to Google Drive</button></div>
       <div className="library-filters"><label>Filter by collection<select value={collectionFilter} onChange={(e) => setCollectionFilter(e.target.value)}><option value="">All collections</option>{collectionFilter && !collections.includes(collectionFilter) && <option value={collectionFilter}>{collectionFilter} (empty)</option>}{collections.map((name) => <option key={name}>{name}</option>)}</select></label><p className="fine-print">Links and collections follow your sync settings. Imported transcripts stay on this device.</p></div>

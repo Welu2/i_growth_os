@@ -5,7 +5,7 @@ import { playbackInterval, type PlaybackSample } from '../domain/playback';
 
 import { loadYoutube, type YoutubePlayer as Player } from '../services/youtubePlayer';
 
-export function VideoPlayer({ resource, app }: { resource: GrowthState['resources'][number]; app: GrowthController }) {
+export function VideoPlayer({ resource, app, showStatus = true }: { showStatus?: boolean; resource: GrowthState['resources'][number]; app: GrowthController }) {
   const container = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState('Waiting for player measurements.');
   const [error, setError] = useState(false);
@@ -61,5 +61,5 @@ export function VideoPlayer({ resource, app }: { resource: GrowthState['resource
     window.addEventListener('pagehide', reset);
     return () => { reset(); disposed = true; if (polling) clearInterval(polling); player?.destroy(); iframe.remove(); window.removeEventListener('message', message); document.removeEventListener('visibilitychange', reset); window.removeEventListener('pagehide', reset); };
   }, [resource.id, resource.url, resource.title, tracking, dispatch]);
-  return <><div ref={container} />{error && <p className="callout">The provider could not play this video here. Try the original link below; your practice and notes remain available.</p>}<p className="fine-print">{tracking ? status : 'Playback tracking is paused or Learn is excluded. Manage automatic tracking in Settings.'}</p></>;
+  return <><div ref={container} />{error && <p className="callout">The provider could not play this video here. Your reading, practice and notes remain available.</p>}{showStatus && <p className="fine-print">{tracking ? status : 'Playback tracking is paused or Learn is excluded. Manage automatic tracking in Settings.'}</p>}</>;
 }

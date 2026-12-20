@@ -61,3 +61,11 @@
 .video-learning > .section-heading p { margin-block: 0; }
 .video-learning { gap: 12px; }
 body:has(.learning-browser) .assistant-fab { display: none; }
+.selected-course-sources { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.selected-course-sources li { display: flex; align-items: center; justify-content: space-between; gap: 12px; overflow-wrap: anywhere; }
+.selected-course-sources button { flex-shrink: 0; }
+.curriculum-options > .stack { gap: 12px; }
+.draft { scroll-margin-top: 90px; }
+.assignment-draft { border: 1px solid var(--line); border-radius: 16px; padding: 16px; }
+.assignment-draft > summary { cursor: pointer; min-height: 44px; font-weight: 700; overflow-wrap: anywhere; }
+.assignment-draft > .stack { padding-top: 16px; }

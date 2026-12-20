@@ -21,7 +21,7 @@ test('guest progress, virtual currency, purchases and offline restart', async ({
   await expect(page.getByRole('button', { name: 'Complete Draw for ten minutes', exact: true })).toBeDisabled();
   await page.getByRole('button', { name: 'Complete goal Learn to sketch' }).click();
   await tab(page, 'Learn');
-  await page.getByRole('button', { name: /^Practice / }).click();
+  await page.getByRole('button', { name: /^Courses / }).click();
   await page.getByLabel('New practice task').fill('Sketch a cup'); await page.getByRole('button', { name: 'Add practice task' }).click();
   await page.getByRole('button', { name: 'Complete practice Sketch a cup' }).click();
   await tab(page, 'Progress');
@@ -38,10 +38,10 @@ test('guest progress, virtual currency, purchases and offline restart', async ({
   await expect(page.getByRole('heading', { name: 'Hey, Ada. Good to see you.' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Complete Draw for ten minutes', exact: true })).toBeDisabled();
   await tab(page, 'Learn');
-  await page.getByRole('button', { name: /^Practice / }).click();
+  await page.getByRole('button', { name: /^Courses / }).click();
   await page.getByLabel('New practice task').fill('Offline practice'); await page.getByRole('button', { name: 'Add practice task' }).click();
   await expect(page.getByText('Offline practice', { exact: true })).toBeVisible();
-  await page.reload(); await tab(page, 'Learn'); await page.getByRole('button', { name: /^Practice / }).click(); await expect(page.getByText('Offline practice', { exact: true })).toBeVisible();
+  await page.reload(); await tab(page, 'Learn'); await page.getByRole('button', { name: /^Courses / }).click(); await expect(page.getByText('Offline practice', { exact: true })).toBeVisible();
   expect(errors).toEqual([]);
 });
 test('resources, safe notes, explicit template assistant and mobile layout', async ({ page }) => {
@@ -51,13 +51,13 @@ test('resources, safe notes, explicit template assistant and mobile layout', asy
   await page.getByLabel('My notes').fill('<script>window.bad=true</script> A private note'); await page.getByRole('button', { name: 'Save notes' }).click();
   await expect(page.getByText('Notes saved.', { exact: true })).toBeVisible();
   await page.reload(); await tab(page, 'Learn'); await library(page); await expect(page.getByLabel('My notes')).toHaveValue('<script>window.bad=true</script> A private note');
-  await page.getByRole('button', { name: /^Practice / }).click();
+  await page.getByRole('button', { name: /^Courses / }).click();
   await page.getByRole('button', { name: 'Build a learning plan' }).click(); await page.getByLabel('What would you like help with?').fill('Learn to sketch');
   await expect(page.getByRole('button', { name: 'Ask AI', exact: true })).toBeDisabled();
   await page.getByRole('button', { name: 'Use offline template' }).click(); await expect(page.getByText('Offline template', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Save these practice steps' }).click(); await expect(page.getByRole('button', { name: 'Saved to Learn' })).toBeDisabled();
   await page.getByRole('button', { name: 'Close dialog' }).click();
-  await page.getByRole('button', { name: /^Practice / }).click();
+  await page.getByRole('button', { name: /^Courses / }).click();
   await expect(page.getByText('Write down one specific question about Learn to sketch.', { exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await tab(page, 'Settings'); await settingsSection(page, 'Comfort and privacy'); await page.getByLabel('Use gentle, reduced motion').click(); await expect(page.getByLabel('Use gentle, reduced motion')).toBeChecked(); await expect(page.locator('html')).toHaveClass(/reduce-motion/);
@@ -142,6 +142,7 @@ test('plant story unlock persists and larger text fits narrow screens', async ({
   await expect(page.getByRole('button', { name: 'Close dialog' })).toBeVisible();
 });
 test('reviewed linked assignments survive a removed resource and time reports show unknowns', async ({ page }) => {
+  await page.route('https://www.youtube-nocookie.com/**', (route) => route.fulfill({ contentType: 'text/html', body: '<p>Video fixture</p>' }));
   await onboard(page); await tab(page, 'Learn');
   await addResource(page); await page.getByLabel('Give it a name').fill('Drawing lesson'); await page.getByLabel('Video link').fill('https://youtu.be/dQw4w9WgXcQ'); await page.getByRole('button', { name: 'Save resource' }).click();
   await page.getByRole('button', { name: 'Create practice from this resource' }).click();
@@ -152,16 +153,27 @@ test('reviewed linked assignments survive a removed resource and time reports sh
   await page.getByRole('button', { name: 'Save these practice steps' }).click();
   await expect(page.getByRole('button', { name: 'Saved to Learn' })).toBeDisabled();
   await page.getByRole('button', { name: 'Close dialog' }).click();
-  await page.reload(); await tab(page, 'Learn');
+  await page.reload(); await tab(page, 'Learn'); await page.getByRole('button', { name: /^Courses / }).click();
   const task = page.locator('.practice-task').filter({ hasText: 'Sketch a leaf from observation' });
   await task.locator('summary').click();
   await expect(task.getByText('One leaf sketch is finished')).toBeVisible();
+  await task.getByRole('button', { name: 'Watch Drawing lesson here' }).click();
+  await expect(task.locator('iframe')).toHaveCount(1);
+  await library(page); await expect(page.locator('iframe')).toHaveCount(0);
+  await page.getByRole('button', { name: /^Courses / }).click();
+  await expect(task.locator('iframe')).toHaveCount(1);
+  await task.locator('summary').click();
+  await expect(task.locator('iframe')).toHaveCount(0);
+  await task.locator('summary').click();
+  await task.getByLabel('My practice reflection').fill('Draft reflection stays here.');
+  await library(page); await page.getByRole('button', { name: /^Courses / }).click();
+  await expect(task.getByLabel('My practice reflection')).toHaveValue('Draft reflection stays here.');
   await task.getByLabel('My practice reflection').fill('I noticed the curved edges.');
   await task.getByRole('button', { name: 'Save reflection' }).click();
   page.once('dialog', (dialog) => dialog.accept());
   await library(page);
   await page.getByRole('button', { name: 'Remove Drawing lesson' }).click();
-  await page.getByRole('button', { name: /^Practice / }).click();
+  await page.getByRole('button', { name: /^Courses / }).click();
   await expect(task.getByText('The linked resource was removed. You can still complete this practice.')).toBeVisible();
   await task.getByRole('button', { name: 'Complete practice Sketch a leaf from observation' }).click();
   await tab(page, 'Today'); await expect(page.getByText('A desk for new ideas', { exact: true })).toBeVisible();
