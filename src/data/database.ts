@@ -18,6 +18,7 @@ export class GrowthDatabase extends Dexie {
     this.version(5).stores({ documents: 'owner', outbox: 'id, owner', sources: '[owner+resourceId], owner' }).upgrade(async (tx) => { await tx.table('documents').toCollection().modify((doc) => { doc.state = stateSchema.parse(doc.state); }); });
     this.version(6).stores({ documents: 'owner', outbox: 'id, owner', sources: '[owner+resourceId], owner' }).upgrade(async (tx) => { await tx.table('documents').toCollection().modify((doc) => { doc.state = stateSchema.parse(doc.state); }); });
     this.version(7).stores({ documents: 'owner', outbox: 'id, owner', sources: '[owner+resourceId], owner' }).upgrade(async (tx) => { await tx.table('documents').toCollection().modify((doc) => { doc.state = stateSchema.parse(doc.state); }); });
+    this.version(8).stores({ documents: 'owner', outbox: 'id, owner', sources: '[owner+resourceId], owner' }).upgrade(async (tx) => { await tx.table('documents').toCollection().modify((doc) => { doc.state = stateSchema.parse(doc.state); }); });
   }
 }
 export const db = new GrowthDatabase();

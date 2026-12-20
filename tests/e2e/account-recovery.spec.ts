@@ -18,7 +18,7 @@ test('existing account can sign in and safely retry a plain-text hosting failure
     throw new Error(`Unexpected auth request: ${path}`);
   });
   await page.route('**/sync', (route) => recovered
-    ? route.fulfill({ json: { protocol: 7, state: initialState(), revision: 0, accepted: [], rejected: [] } })
+    ? route.fulfill({ json: { protocol: 8, state: initialState(), revision: 0, accepted: [], rejected: [] } })
     : route.fulfill({ status: 500, contentType: 'text/plain', body: 'A server error has occurred\nFUNCTION_INVOCATION_FAILED' }));
   await page.goto('/');
   await page.getByRole('button', { name: 'Create account', exact: true }).click();
@@ -154,7 +154,7 @@ test('signup opens an account immediately when confirmation emails are disabled'
     }
     otherAuthRequests++; return route.abort();
   });
-  await page.route('**/sync', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ protocol: 7, state: initialState(), revision: 0, accepted: [], rejected: [] }) }));
+  await page.route('**/sync', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ protocol: 8, state: initialState(), revision: 0, accepted: [], rejected: [] }) }));
   await page.goto('/');
   await page.getByRole('button', { name: 'Create account', exact: true }).click();
   await page.getByLabel('Email', { exact: true }).fill('ada@example.test');

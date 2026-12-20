@@ -22,7 +22,7 @@ describe('server key compatibility', () => {
     vi.stubGlobal('fetch', fetcher);
     try {
       const env: Env = { ...config.worker, ALLOWED_ORIGIN: 'https://growth.example' };
-      const response = await worker.fetch(new Request('https://api.example/sync', { method: 'POST', headers: { Authorization: 'Bearer user-session', 'Content-Type': 'application/json', Origin: env.ALLOWED_ORIGIN }, body: JSON.stringify({ protocol: 7, commands: [] }) }), env);
+      const response = await worker.fetch(new Request('https://api.example/sync', { method: 'POST', headers: { Authorization: 'Bearer user-session', 'Content-Type': 'application/json', Origin: env.ALLOWED_ORIGIN }, body: JSON.stringify({ protocol: 8, commands: [] }) }), env);
       expect(response.status).toBe(200); expect(fetcher).toHaveBeenCalledTimes(3);
     } finally { vi.unstubAllGlobals(); }
   });

@@ -44,7 +44,7 @@ describe('automatic observation', () => {
     delete old.activityMinutes;
     old.preferences = { tracking: true, reducedMotion: true, largeText: true, lifestyle: false, theme: 'light' };
     const next = persistedStateSchema.parse(old);
-    expect(next.schemaVersion).toBe(7); expect(next.visibleMinutes).toEqual(s.visibleMinutes);
+    expect(next.schemaVersion).toBe(8); expect(next.visibleMinutes).toEqual(s.visibleMinutes);
     expect(next.activityMinutes).toEqual({}); expect(next.preferences.activityExclusions).toEqual(['settings']);
     expect(next.preferences.largeText).toBe(true); expect(next.ledger).toEqual(s.ledger);
   });

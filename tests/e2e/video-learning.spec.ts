@@ -19,7 +19,7 @@ async function accountFixture(page: Page, courses: ReturnType<typeof zumbaStarte
   await page.route('**/sync', (route) => {
     const { commands } = route.request().postDataJSON() as { commands: Command[] };
     for (const command of commands) state = applyCommand(state, command);
-    return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ protocol: 7, state, revision: revision++, accepted: commands.map((command) => command.id), rejected: [] }) });
+    return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ protocol: 8, state, revision: revision++, accepted: commands.map((command) => command.id), rejected: [] }) });
   });
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Hey, Ada. Good to see you.' })).toBeVisible();
@@ -73,7 +73,7 @@ test('video feed autoplays muted on scroll, stops hidden players and respects re
   await expect(dialog.locator('iframe')).toHaveAttribute('title', `Preview: ${evidence[0].title}`);
   await expect.poll(() => page.evaluate(() => (window as Window & { previewCalls: string[][] }).previewCalls?.slice(0, 2))).toEqual([['mute', evidence[0].id], ['play', evidence[0].id]]);
   await expect(dialog.getByLabel('Autoplay previews')).toBeChecked();
-  await dialog.getByRole('button', { name: 'Create a curriculum', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Plan from selected videos', exact: true }).click();
   await dialog.getByLabel(`Choose ${evidence[0].title}`, { exact: true }).check();
   await page.screenshot({ path: `test-results/video-feed-${test.info().project.name}.png` });
   await page.setViewportSize({ width: 390, height: 850 });
@@ -132,7 +132,7 @@ test('Learn starts with search, loads more videos and keeps curriculum optional'
   await expect(area.locator('.learning-video-card')).toHaveCount(13);
   await expect(area.getByRole('button', { name: 'Show more videos' })).toHaveCount(0);
   expect(searches).toBe(2); expect(generations).toBe(0);
-  await area.getByRole('button', { name: 'Create a curriculum', exact: true }).click();
+  await area.getByRole('button', { name: 'Plan from selected videos', exact: true }).click();
   await area.getByLabel('Number of days').fill('19');
   await expect(area.getByLabel('Number of days')).toHaveValue('19');
   for (const video of videos.slice(0, 5)) await area.getByLabel(`Choose ${video.title}`, { exact: true }).check();
@@ -223,12 +223,12 @@ test('connected discovery requires sharing review, validates daily time edits, a
   });
   await accountFixture(page); const dialog = await openLearning(page);
   await dialog.getByRole('button', { name: 'Search videos' }).click();
-  await dialog.getByRole('button', { name: 'Create a curriculum', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Plan from selected videos', exact: true }).click();
   await dialog.getByLabel(`Choose ${evidence[0].title}`, { exact: true }).check();
   await dialog.getByLabel('Number of days').fill('1');
-  await expect(dialog.getByRole('button', { name: 'Generate course' })).toBeDisabled(); expect(generations).toBe(0);
+  await expect(dialog.getByRole('button', { name: 'Generate video plan' })).toBeDisabled(); expect(generations).toBe(0);
   await dialog.getByLabel('Use selected sources with AI').check();
-  await dialog.getByRole('button', { name: 'Generate course' }).click();
+  await dialog.getByRole('button', { name: 'Generate video plan' }).click();
   await expect(dialog.getByText('AI response', { exact: true })).toBeVisible();
   await dialog.getByLabel('Practice minutes for day 1', { exact: true }).fill('30');
   await expect(dialog.getByRole('button', { name: 'Save course' })).toBeDisabled();
@@ -336,9 +336,9 @@ test('curriculum generation shows selected sources and recoverable errors before
   });
   await accountFixture(page); const area = await openLearning(page);
   await area.getByRole('button', { name: 'Search videos' }).click();
-  await area.getByRole('button', { name: 'Create a curriculum', exact: true }).click();
+  await area.getByRole('button', { name: 'Plan from selected videos', exact: true }).click();
   await expect(area.locator('.selected-course-sources li')).toHaveCount(3);
-  const generate = area.getByRole('button', { name: 'Generate course' });
+  const generate = area.getByRole('button', { name: 'Generate video plan' });
   expect((await generate.boundingBox())!.y).toBeLessThan((await area.locator('.learning-video-grid').boundingBox())!.y);
   await expect(generate).toBeDisabled(); expect(calls).toBe(0);
   await area.getByLabel('Use selected sources with AI').check();

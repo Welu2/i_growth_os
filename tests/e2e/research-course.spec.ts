@@ -1,0 +1,112 @@
+import { expect, test, type Page } from '@playwright/test';
+import { loadEnv } from 'vite';
+import { applyCommand, initialState, type Command } from '../../src/domain/model';
+import { material, outline } from '../fixtures/research-course';
+import { zumbaStarter } from '../../src/domain/zumbaStarter';
+const publicConfig = loadEnv('production', process.cwd(), 'VITE_');
+const configured = Boolean(publicConfig.VITE_SUPABASE_URL && publicConfig.VITE_SUPABASE_ANON_KEY && publicConfig.VITE_API_URL);
+async function tab(page: Page, name: string) { await page.getByRole('button', { name, exact: true }).filter({ visible: true }).first().click(); }
+async function accountFixture(page: Page, courses: ReturnType<typeof zumbaStarter>['plan'][] = []) {
+  const user = { id: '11111111-1111-4111-8111-111111111111', aud: 'authenticated', role: 'authenticated', email: 'ada@example.test', app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() };
+  const expiry = Math.floor(Date.now() / 1000) + 3600;
+  const token = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url') + '.' + Buffer.from(JSON.stringify({ sub: user.id, exp: expiry })).toString('base64url') + '.fixture';
+  const key = `sb-${new URL(publicConfig.VITE_SUPABASE_URL).hostname.split('.')[0]}-auth-token`;
+  await page.addInitScript(({ key, session }) => { if (!sessionStorage.getItem('fixture-session-installed')) { localStorage.setItem(key, JSON.stringify(session)); sessionStorage.setItem('fixture-session-installed', 'yes'); } }, { key, session: { access_token: token, refresh_token: 'fixture-refresh', token_type: 'bearer', expires_in: 3600, expires_at: expiry, user } });
+  let state = applyCommand(initialState(), { id: crypto.randomUUID(), at: Date.now(), action: { type: 'onboard', profile: { name: 'Ada', companionName: 'Babu', companionType: 'panda', timezone: 'UTC' }, goal: 'Learn chess', habit: 'Review a move' } });
+  for (const curriculum of courses) state = applyCommand(state, { id: crypto.randomUUID(), at: Date.now(), action: { type: 'curriculum.save', curriculum } });
+  let revision = 1;
+  await page.route('**/auth/v1/**', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(user) }));
+  await page.route('**/sync', (route) => {
+    const { commands } = route.request().postDataJSON() as { commands: Command[] };
+    for (const command of commands) state = applyCommand(state, command);
+    return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ protocol: 8, state, revision: revision++, accepted: commands.map((command) => command.id), rejected: [] }) });
+  });
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Hey, Ada. Good to see you.' })).toBeVisible();
+  await tab(page, 'Learn');
+}
+
+test('topic creates a 90-day course without video selection, then researched teaching saves offline', async ({ page, context }) => {
+  test.skip(!configured, 'Public configuration needed for simulated account.');
+  test.setTimeout(60000);
+  let discoveries = 0, generations = 0, interruptedModule = false; const outlineParts: number[] = [];
+  await page.route('**/learning/discover', (route) => { discoveries++; return route.fulfill({ json: { evidence: zumbaStarter().evidence } }); });
+  await page.route('**/learning/course', (route) => {
+    const input = route.request().postDataJSON(); outlineParts.push(input.part);
+    if (input.part === 1 && !interruptedModule) { interruptedModule = true; return route.fulfill({ status: 503, json: { error: 'Planning interrupted. Retry this module.' } }); }
+    expect(input.options.days).toBe(90); expect(input.evidence).toBeUndefined();
+    const long = { title: outline.title, modules: [{ title: `Chess module ${input.part + 1}`, readingUrls: outline.modules[0].readingUrls, lessons: Array.from({ length: 15 }, (_, j) => ({ title: `Lesson ${input.part * 15 + j + 1}: Knight movement`, objective: 'Recognize a legal knight move' })) }] };
+    return route.fulfill({ json: { outline: long, model: 'fixture', part: input.part, totalParts: 6 } });
+  });
+  await page.route('**/learning/material', (route) => { generations++; return generations === 1 ? route.fulfill({ status: 503, json: { error: 'Research is temporarily unavailable. Retry this lesson.' } }) : route.fulfill({ json: { material: material() } }); });
+  await page.route('https://www.youtube-nocookie.com/embed/**', (route) => route.fulfill({ contentType: 'text/html', body: '<html><body>Video player fixture</body></html>' }));
+  await page.route('https://www.youtube.com/iframe_api', (route) => route.fulfill({ contentType: 'text/javascript', body: 'window.YT={Player:class {destroy(){}}};window.onYouTubeIframeAPIReady();' }));
+  await accountFixture(page);
+  await page.getByLabel('What do you want to learn?').fill('Learn chess');
+  await page.getByRole('button', { name: 'Create a course from this topic' }).click();
+  await expect(page.getByLabel('Learning topic')).toHaveValue('Learn chess');
+  await page.getByLabel('Course days', { exact: true }).fill('91');
+  await page.getByLabel('Use my topic and pace with AI').check();
+  await page.getByRole('button', { name: 'Create course outline' }).click();
+  await expect(page.getByRole('alert')).toContainText('1–90');
+  await page.getByLabel('Course days', { exact: true }).fill('90');
+  await page.getByRole('button', { name: 'Create course outline' }).click();
+  await expect(page.getByRole('alert')).toContainText('1 completed module(s) retained');
+  await page.getByRole('button', { name: 'Continue course outline' }).click();
+  await expect(page.getByRole('heading', { name: 'Review your course outline' })).toBeVisible();
+  expect(outlineParts).toEqual([0, 1, 1, 2, 3, 4, 5]);
+  expect(discoveries).toBe(0);
+  await page.getByRole('button', { name: 'Save course outline' }).click();
+  await page.getByRole('button', { name: 'Open course', exact: true }).click();
+  const room = page.getByRole('region', { name: 'Research course classroom' });
+  await expect(room.getByText('0 of 90 lessons practiced · 30 min a day')).toBeVisible();
+  await room.getByLabel('Use this lesson topic for AI and web research').check();
+  await room.getByRole('button', { name: 'Write this lesson' }).click();
+  await expect(room.getByRole('alert')).toContainText('temporarily unavailable');
+  await room.getByRole('button', { name: 'Write this lesson' }).click();
+  await expect(room.getByRole('heading', { name: 'The knight’s move' })).toBeVisible();
+  await expect(room.getByRole('heading', { name: 'From d4 to f5' })).toBeVisible();
+  await room.getByRole('radio', { name: 'No', exact: true }).check();
+  await expect(room.getByRole('status')).toContainText('The answer is: Yes');
+  await expect(page.getByRole('button', { name: '0 Growth Coins. Open progress.' })).toBeVisible();
+  await room.getByRole('button', { name: 'Save lesson', exact: true }).click();
+  await expect(room.getByRole('button', { name: /Complete practice Lesson 1:/ })).toBeVisible();
+  await room.getByLabel('My practice reflection').fill('I checked the L shape on my own board.');
+  await room.getByRole('button', { name: 'Save reflection', exact: true }).click();
+  await room.getByRole('button', { name: /Complete practice Lesson 1:/ }).click();
+  await expect(room.getByText('1 of 90 lessons practiced · 30 min a day')).toBeVisible();
+  await room.getByText('Add an optional video', { exact: true }).click();
+  await room.getByRole('button', { name: 'Find lesson videos' }).click();
+  await room.getByRole('button', { name: 'Use this video' }).first().click();
+  await expect(room.locator('iframe')).toHaveCount(1);
+  expect(context.pages()).toHaveLength(1);
+  await page.screenshot({ path: `test-results/research-lesson-${test.info().project.name}.png`, fullPage: true });
+  await context.setOffline(true); await page.reload(); await tab(page, 'Learn');
+  await page.getByRole('button', { name: /^Courses / }).click();
+  await page.getByRole('button', { name: 'Continue course', exact: true }).click();
+  await expect(room.getByRole('button', { name: 'Write this lesson' })).toBeDisabled();
+  if (await room.getByRole('button', { name: /^Course outline ·/ }).isVisible()) await room.getByRole('button', { name: /^Course outline ·/ }).click();
+  await room.getByRole('button', { name: /Lesson 1: Knight movement/ }).click();
+  await expect(room.getByRole('heading', { name: 'From d4 to f5' })).toBeVisible();
+  await expect(room.getByLabel('My practice reflection')).toHaveValue('I checked the L shape on my own board.');
+  await expect(room.getByRole('button', { name: /Complete practice Lesson 1:/ })).toBeDisabled();
+  await expect(room.locator('iframe')).toHaveCount(0);
+  await page.setViewportSize({ width: 320, height: 850 }); await page.evaluate(() => { document.documentElement.style.fontSize = '24px'; });
+  expect(await room.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  expect(generations).toBe(2); await context.setOffline(false);
+});
+
+test('cancelled outline retains topic and cannot overwrite a new course request', async ({ page }) => {
+  test.skip(!configured, 'Public configuration needed for simulated account.');
+  let calls = 0;
+  await page.route('**/learning/course', async (route) => { calls++; if (calls === 1) await new Promise((resolve) => setTimeout(resolve, 1500)); await route.fulfill({ json: { outline, model: 'fixture', part: 0, totalParts: 1 } }).catch(() => undefined); });
+  await accountFixture(page); await page.getByRole('button', { name: /^Courses / }).click();
+  await page.getByRole('button', { name: 'Create a course', exact: true }).click();
+  await page.getByLabel('Learning topic').fill('Learn chess'); await page.getByLabel('Course days', { exact: true }).fill('2');
+  await page.getByLabel('Use my topic and pace with AI').check(); await page.getByRole('button', { name: 'Create course outline' }).click();
+  await page.getByRole('button', { name: 'Cancel generation' }).click();
+  await expect(page.getByRole('alert')).toContainText('Generation stopped'); await expect(page.getByLabel('Learning topic')).toHaveValue('Learn chess');
+  await page.getByRole('button', { name: 'Create course outline' }).click();
+  await expect(page.getByRole('heading', { name: 'Review your course outline' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '0 Growth Coins. Open progress.' })).toBeVisible();
+});

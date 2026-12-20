@@ -4,6 +4,7 @@ import type { GrowthController } from '../app/useGrowth';
 import type { SavedCurriculum } from '../domain/videoLearning';
 import { VideoPlayer } from '../components/VideoPlayer';
 import './Courses.css';
+import { ResearchClassroom } from './ResearchClassroom';
 
 type Lesson = SavedCurriculum['lessons'][number];
 type Step = { id: string; lesson: Lesson; kind: 'video' | 'reading'; resourceId?: string; title: string };
@@ -16,16 +17,21 @@ function courseSteps(course: SavedCurriculum): Step[] {
 }
 export function Courses({ app, activeId, onOpen, onCreate }: { app: GrowthController; activeId?: string; onOpen: (id?: string) => void; onCreate: () => void }) {
   const [showArchived, setShowArchived] = useState(false);
+  const research = app.state!.researchCourses.find((c) => c.id === activeId);
+  if (research) return <ResearchClassroom key={`${app.owner}:${research.id}`} app={app} course={research} onBack={() => onOpen(undefined)} />;
   const course = app.state!.curricula.find((item) => item.id === activeId);
   if (course) return <CourseRoom key={`${app.owner}:${course.id}`} app={app} course={course} onBack={() => onOpen(undefined)} />;
   const courses = app.state!.curricula.filter((item) => showArchived || !item.archived);
   return <section className="courses" aria-label="My courses"><div className="section-heading"><div><h2>My courses</h2><p>Your lessons, videos and practice, together.</p></div><button className="primary-button" onClick={onCreate}>Create a course</button></div>
-    {!courses.length && <p className="callout">Search for a topic in Videos, then choose Create a curriculum to build your first course.</p>}
-    <div className="course-grid">{courses.map((item) => {
+    {!courses.length && !app.state!.researchCourses.some((c) => showArchived || !c.archived) && <p className="callout">Choose Create a course and tell AI what you want to learn. No video selection required.</p>}
+    <div className="course-grid">{app.state!.researchCourses.filter((c) => showArchived || !c.archived).map((c) => {
+      const lessons = c.modules.flatMap((m) => m.lessons), completed = lessons.filter((l) => app.state!.exercises.some((e) => e.id === l.id && e.completed)).length;
+      return <article className="course-card" key={c.id}><span className="eyebrow">{c.archived ? 'Archived course' : 'AI learning course'}</span><h3>{c.title}</h3><p>{c.modules.length} modules · {lessons.length} lessons · {c.options.minutes} min a day</p><progress aria-label={`${c.title} progress`} max={lessons.length} value={completed} /><p>{completed} practiced · {lessons.filter((l) => l.material).length} ready to read</p><button className="secondary-button" onClick={() => onOpen(c.id)}>{completed ? 'Continue course' : 'Start course'} <ArrowRight size={17} /></button></article>;
+    })}{courses.map((item) => {
       const completed = item.lessons.filter((lesson) => app.state!.exercises.some((task) => task.id === lesson.id && task.completed)).length;
       return <article className="course-card" key={item.id}><span className="eyebrow">{item.archived ? 'Archived course' : item.source === 'Curated plan' ? 'Curated course' : 'AI-assisted course'}</span><h3>{item.title}</h3><p>{item.lessons.length} lessons · {item.options.minutes} min a day</p><progress aria-label={`${item.title} progress`} max={item.lessons.length} value={completed} /><p>{completed} of {item.lessons.length} lessons practiced</p><button className="secondary-button" onClick={() => onOpen(item.id)}>{completed ? 'Continue course' : 'Start course'} <ArrowRight size={17} /></button></article>;
     })}</div>
-    {app.state!.curricula.some((item) => item.archived) && <button className="subtle-button" onClick={() => setShowArchived(!showArchived)}>{showArchived ? 'Hide archived courses' : 'Show archived courses'}</button>}
+    {(app.state!.curricula.some((item) => item.archived) || app.state!.researchCourses.some((c) => c.archived)) && <button className="subtle-button" onClick={() => setShowArchived(!showArchived)}>{showArchived ? 'Hide archived courses' : 'Show archived courses'}</button>}
   </section>;
 }
 function CourseRoom({ app, course, onBack }: { app: GrowthController; course: SavedCurriculum; onBack: () => void }) {

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { researchCourseSchema, materialSchema, publicWebUrl } from './researchCourse.js';
 import { savedCurriculumSchema } from './videoLearning.js';
 import { reconcileStory } from './story.js';
 import { ACTIVITY_CONTEXTS, emptyActivity } from './activity.js';
@@ -13,14 +14,14 @@ const timezone = z.string().max(80).refine((value) => {
 export const profileSchema = z.object({ name: title, companionName: title, companionType, timezone });
 const habit = z.object({ id, title, days: z.array(z.number().int().min(0).max(6)).min(1).max(7), archived: z.boolean() });
 const goal = z.object({ id, title, completed: z.boolean() });
-export const assignmentDetails = z.object({ resourceId: id.nullable(), objective: title, instructions: z.string().trim().min(1).max(2000), minutes: z.number().int().min(1).max(120), criteria: title, basis: z.enum(['topic', 'resource-title', 'selected-notes', 'provider-metadata', 'selected-transcript']), source: z.enum(['AI response', 'Offline template', 'Curated plan']), reflection: z.string().max(2000).default('') });
+export const assignmentDetails = z.object({ resourceId: id.nullable(), objective: title, instructions: z.string().trim().min(1).max(2000), minutes: z.number().int().min(1).max(120), criteria: title, basis: z.enum(['topic', 'resource-title', 'selected-notes', 'provider-metadata', 'selected-transcript', 'web-research']), source: z.enum(['AI response', 'Offline template', 'Curated plan']), reflection: z.string().max(2000).default('') });
 const exercise = z.object({ id, title, completed: z.boolean(), details: assignmentDetails.optional() });
 const resource = z.object({ id, title, url: z.string().max(500).refine((value) => { try { parseVideo(value); return true; } catch { return false; } }, 'Invalid video URL'), notes: z.string().max(5000), revision: z.number().int().nonnegative(), deleted: z.boolean(), collection: z.string().trim().max(80).default('') });
 const session = z.object({ id, title, targetMinutes: z.number().int().min(1).max(120), startedAt: time, runningSince: time.nullable(), elapsedMs: time, endedAt: time.nullable(), cancelled: z.boolean(), segments: z.array(z.object({ start: time, end: time }).refine((r) => r.end >= r.start)).max(2000).optional() });
 const ledger = z.object({ id: z.string().max(200), coins: z.number().int(), xp: z.number().int().nonnegative(), reason: title, at: time });
 export const activitySchema = z.object({ id: z.string().min(1).max(160), device: title, app: title, start: time, end: time, category: z.enum(['focus', 'learning', 'other']), source: z.literal('imported') }).refine((row) => row.end > row.start && row.end - row.start <= 86_400_000, 'Activity intervals must be between zero and 24 hours.');
 export const stateSchema = z.object({
-  schemaVersion: z.literal(7), curricula: z.array(savedCurriculumSchema).max(50), profile: profileSchema.nullable(),
+  schemaVersion: z.literal(8), researchCourses: z.array(researchCourseSchema).max(20), curricula: z.array(savedCurriculumSchema).max(50), profile: profileSchema.nullable(),
   story: z.array(z.object({ id: z.enum(['begin', 'rhythm', 'practice', 'focus', 'goal']), version: z.union([z.literal(1), z.literal(2)]), eventId: z.string().max(200), at: time })).max(5),
   playback: z.array(z.object({ id, resourceId: id, start: time, end: time }).refine((r) => r.end > r.start && r.end - r.start <= 60_000)).max(5000),
   activityImportedAt: time.nullable(),
@@ -40,19 +41,20 @@ export type CompanionType = z.infer<typeof companionType>;
 export const persistedStateSchema = z.preprocess((raw) => {
   if (raw && typeof raw === 'object' && 'schemaVersion' in raw && raw.schemaVersion === 1) {
     const prefs = 'preferences' in raw && raw.preferences && typeof raw.preferences === 'object' ? raw.preferences : {};
-    return { ...raw, schemaVersion: 7, curricula: [], story: [], playback: [], activityImportedAt: null, activityMinutes: {}, preferences: { ...prefs, fastingPreference: 'unspecified', largeText: false, activityExclusions: ['settings'] } };
+    return { ...raw, schemaVersion: 8, researchCourses: [], curricula: [], story: [], playback: [], activityImportedAt: null, activityMinutes: {}, preferences: { ...prefs, fastingPreference: 'unspecified', largeText: false, activityExclusions: ['settings'] } };
   }
   if (raw && typeof raw === 'object' && 'schemaVersion' in raw && raw.schemaVersion === 2) {
     const prefs = 'preferences' in raw && raw.preferences && typeof raw.preferences === 'object' ? raw.preferences : {};
-    return { ...raw, schemaVersion: 7, curricula: [], activityMinutes: {}, preferences: { ...prefs, fastingPreference: 'unspecified', activityExclusions: ['settings'] } };
+    return { ...raw, schemaVersion: 8, researchCourses: [], curricula: [], activityMinutes: {}, preferences: { ...prefs, fastingPreference: 'unspecified', activityExclusions: ['settings'] } };
   }
   if (raw && typeof raw === 'object' && 'schemaVersion' in raw && raw.schemaVersion === 3) {
     const prefs = 'preferences' in raw && raw.preferences && typeof raw.preferences === 'object' ? raw.preferences : {};
-    return { ...raw, schemaVersion: 7, curricula: [], preferences: { ...prefs, fastingPreference: 'unspecified' } };
+    return { ...raw, schemaVersion: 8, researchCourses: [], curricula: [], preferences: { ...prefs, fastingPreference: 'unspecified' } };
   }
-  if (raw && typeof raw === 'object' && 'schemaVersion' in raw && raw.schemaVersion === 4) return { ...raw, schemaVersion: 7, curricula: [] };
-  if (raw && typeof raw === 'object' && 'schemaVersion' in raw && raw.schemaVersion === 5) return { ...raw, schemaVersion: 7, curricula: [] };
-  if (raw && typeof raw === 'object' && 'schemaVersion' in raw && raw.schemaVersion === 6) return { ...raw, schemaVersion: 7 };
+  if (raw && typeof raw === 'object' && 'schemaVersion' in raw && raw.schemaVersion === 4) return { ...raw, schemaVersion: 8, researchCourses: [], curricula: [] };
+  if (raw && typeof raw === 'object' && 'schemaVersion' in raw && raw.schemaVersion === 5) return { ...raw, schemaVersion: 8, researchCourses: [], curricula: [] };
+  if (raw && typeof raw === 'object' && 'schemaVersion' in raw && raw.schemaVersion === 6) return { ...raw, schemaVersion: 8, researchCourses: [] };
+  if (raw && typeof raw === 'object' && 'schemaVersion' in raw && raw.schemaVersion === 7) return { ...raw, schemaVersion: 8, researchCourses: [] };
   return raw;
 }, stateSchema).transform(reconcileStory);
 export const commandSchema = z.object({
@@ -69,6 +71,11 @@ export const commandSchema = z.object({
     z.object({ type: z.literal('goal.complete'), id }),
     z.object({ type: z.literal('exercise.add'), id, title }),
     z.object({ type: z.literal('exercise.complete'), id }),
+    z.object({ type: z.literal('course.save'), course: researchCourseSchema }),
+    z.object({ type: z.literal('course.material'), courseId: id, lessonId: id, material: materialSchema }),
+    z.object({ type: z.literal('course.video'), courseId: id, lessonId: id, resource: z.object({ id, title, url: z.string().max(500) }) }),
+    z.object({ type: z.literal('course.archive'), id }),
+    z.object({ type: z.literal('course.sources'), courseId: id, module: z.number().int().min(0).max(17), urls: z.array(publicWebUrl).min(1).max(3) }),
     z.object({ type: z.literal('curriculum.save'), curriculum: savedCurriculumSchema }),
     z.object({ type: z.literal('curriculum.archive'), id }),
     z.object({ type: z.literal('plan.save'), tasks: z.array(z.object({ id, title, details: assignmentDetails })).min(1).max(5) }),
@@ -101,7 +108,7 @@ export const assistantRequest = z.object({ topic: z.string().trim().min(3).max(5
 export type AssistantRequest = z.infer<typeof assistantRequest>;
 
 export function initialState(): GrowthState {
-  return { schemaVersion: 7, curricula: [], activityMinutes: {}, story: [], playback: [], activityImportedAt: null, profile: null, habits: [], goals: [], exercises: [], resources: [], sessions: [], ledger: [], inventory: [], equipped: null, completions: [], applied: [], activity: [], visibleMinutes: {}, preferences: { activityExclusions: ['settings'], tracking: false, reducedMotion: false, largeText: false, lifestyle: false, fastingPreference: 'unspecified', theme: 'dark' }, meals: [] };
+  return { schemaVersion: 8, researchCourses: [], curricula: [], activityMinutes: {}, story: [], playback: [], activityImportedAt: null, profile: null, habits: [], goals: [], exercises: [], resources: [], sessions: [], ledger: [], inventory: [], equipped: null, completions: [], applied: [], activity: [], visibleMinutes: {}, preferences: { activityExclusions: ['settings'], tracking: false, reducedMotion: false, largeText: false, lifestyle: false, fastingPreference: 'unspecified', theme: 'dark' }, meals: [] };
 }
 
 export const SHOP = [
@@ -177,6 +184,43 @@ export function applyCommand(previous: GrowthState, raw: Command): GrowthState {
     }
     case 'goal.add': if (!s.goals.some((g) => g.id === a.id)) s.goals.push({ id: a.id, title: a.title, completed: false }); break;
     case 'exercise.add': if (!s.exercises.some((e) => e.id === a.id)) s.exercises.push({ id: a.id, title: a.title, completed: false }); break;
+    case 'course.save': {
+      if (s.researchCourses.some((c) => c.id === a.course.id)) break;
+      const course = structuredClone(a.course);
+      const ids = course.modules.flatMap((m) => m.lessons.map((l) => l.id));
+      if (ids.some((id) => s.exercises.some((e) => e.id === id) || s.researchCourses.some((c) => c.modules.some((m) => m.lessons.some((l) => l.id === id))))) throw new Error('A lesson identity is already in use.');
+      if (course.modules.some((m) => m.lessons.some((l) => l.material || l.videoResourceId))) throw new Error('Save the outline before adding lesson material.');
+      s.researchCourses.push(course);
+      break;
+    }
+    case 'course.material': {
+      const course = requireRecord(s.researchCourses.find((c) => c.id === a.courseId));
+      const lesson = requireRecord(course.modules.flatMap((m) => m.lessons).find((l) => l.id === a.lessonId));
+      if (lesson.material) break; // First reviewed material wins; retries preserve practice and rewards.
+      if (a.material.practice.minutes >= course.options.minutes) throw new Error('Leave time for reading within the daily budget.');
+      if (s.exercises.some((e) => e.id === lesson.id)) throw new Error('This lesson identity already has a practice task.');
+      lesson.material = structuredClone(a.material);
+      s.exercises.push({ id: lesson.id, title: lesson.title, completed: false, details: { resourceId: null, objective: lesson.objective, instructions: a.material.practice.instructions, minutes: a.material.practice.minutes, criteria: a.material.practice.criteria, basis: 'web-research', source: 'AI response', reflection: '' } });
+      break;
+    }
+    case 'course.video': {
+      const course = requireRecord(s.researchCourses.find((c) => c.id === a.courseId));
+      const lesson = requireRecord(course.modules.flatMap((m) => m.lessons).find((l) => l.id === a.lessonId));
+      const video = parseVideo(a.resource.url);
+      const sameId = s.resources.find((r) => r.id === a.resource.id);
+      if (sameId && (sameId.deleted || parseVideo(sameId.url).embed !== video.embed)) throw new Error('This video identity changed. Search again.');
+      const existing = sameId ?? s.resources.find((r) => !r.deleted && parseVideo(r.url).embed === video.embed);
+      if (!existing) s.resources.push({ ...a.resource, url: video.url, notes: '', revision: 0, deleted: false, collection: course.title.slice(0, 80) });
+      lesson.videoResourceId = existing?.id ?? a.resource.id;
+      break;
+    }
+    case 'course.sources': {
+      const course = requireRecord(s.researchCourses.find((c) => c.id === a.courseId));
+      const module = requireRecord(course.modules[a.module]);
+      module.readingUrls = [...new Set(a.urls)];
+      break;
+    }
+    case 'course.archive': requireRecord(s.researchCourses.find((c) => c.id === a.id)).archived = true; break;
     case 'curriculum.save': {
       const plan = structuredClone(a.curriculum);
       // A saved curriculum is immutable. Retries cannot recreate tasks or reset rewards.

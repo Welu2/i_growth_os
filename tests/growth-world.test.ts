@@ -21,7 +21,7 @@ describe('persistent companion world', () => {
     const legacy: Record<string, unknown> = { ...s, schemaVersion: 1 };
     delete legacy.story; delete legacy.playback; delete legacy.activityImportedAt;
     const next = persistedStateSchema.parse(legacy);
-    expect(next.schemaVersion).toBe(7); expect(next.story[0].eventId).toBe(s.ledger[0].id);
+    expect(next.schemaVersion).toBe(8); expect(next.story[0].eventId).toBe(s.ledger[0].id);
     expect(next.ledger).toEqual(s.ledger); expect(next.profile).toEqual(s.profile); expect(next.inventory).toEqual(s.inventory);
     expect(persistedStateSchema.parse(next)).toEqual(next);
     expect(() => persistedStateSchema.parse({ ...next, schemaVersion: 99 })).toThrow();

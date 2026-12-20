@@ -43,7 +43,7 @@ export async function api(path: string, body?: unknown, signal?: AbortSignal, me
   if (!json || typeof json !== 'object') throw new Error('The account service returned an unexpected response. Your saved progress has not been replaced. Please retry shortly.');
   return json;
 }
-const syncResult = z.object({ protocol: z.literal(7), state: stateSchema, revision: z.number().int(), accepted: z.array(z.string()), rejected: z.array(z.object({ id: z.string(), error: z.string() })) });
+const syncResult = z.object({ protocol: z.literal(8), state: stateSchema, revision: z.number().int(), accepted: z.array(z.string()), rejected: z.array(z.object({ id: z.string(), error: z.string() })) });
 const running = new Map<string, Promise<void>>();
 export function syncAccount(owner: string): Promise<void> {
   if (owner === 'guest') return Promise.resolve();
@@ -52,7 +52,7 @@ export function syncAccount(owner: string): Promise<void> {
   const run = async () => {
     const pending = await db.outbox.where('owner').equals(owner).toArray();
     const commands = pending.filter((p) => !p.error).sort((a, b) => a.command.at - b.command.at).slice(0, 50).map((p) => p.command);
-    const result = syncResult.parse(await api('/sync', { protocol: 7, commands }, undefined, undefined, owner));
+    const result = syncResult.parse(await api('/sync', { protocol: 8, commands }, undefined, undefined, owner));
     // A sign-out can happen during the request. Do not recreate a cleared account cache.
     const { data } = await auth!.auth.getSession();
     if (data.session?.user.id !== owner) return;

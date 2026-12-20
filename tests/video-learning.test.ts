@@ -34,7 +34,7 @@ describe('video curricula and evidence', () => {
     const week = zumbaStarter().plan;
     const previous = applyCommand(initialState(), command({ type: 'curriculum.save', curriculum: week }));
     const migrated = persistedStateSchema.parse({ ...previous, schemaVersion: 6 });
-    expect(migrated.schemaVersion).toBe(7); expect(migrated.curricula).toEqual(previous.curricula);
+    expect(migrated.schemaVersion).toBe(8); expect(migrated.curricula).toEqual(previous.curricula);
     expect(migrated.exercises).toEqual(previous.exercises); expect(migrated.ledger).toEqual(previous.ledger);
   });
   it('reuses an existing canonical link and rejects task collisions with no partial writes', () => {
