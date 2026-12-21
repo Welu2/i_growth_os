@@ -1,17 +1,35 @@
+import { ArrowRight, BookOpen, Heart, Leaf, Sparkles, Sprout } from 'lucide-react';
 import type { GrowthController } from '../app/useGrowth';
-import { CompanionScene } from '../components/CompanionScene';
+import { EntryGarden } from '../components/EntryGarden';
+import './Entry.css';
 
 export function Welcome({ app }: { app: GrowthController }) {
-  return <main className="onboarding welcome">
-    <div className="brand">growthos</div>
-    <div className="onboarding-grid">
-      <div className="onboarding-intro"><span className="eyebrow">A little better, together</span><h1>Your next chapter starts here.</h1><p>Build habits, learn with videos, and grow your companion.</p><CompanionScene type="panda" unlocks={[]} mood="idle" habitat={null} /></div>
-      <section className="onboarding-form stack"><h2>Welcome to Growth OS</h2><p>Sign in or create an account for video discovery, AI learning plans, and progress across devices.</p>
-        <button className="primary-button wide" onClick={() => app.openAccount('signin')}>Sign in</button>
-        <button className="secondary-button wide" onClick={() => app.openAccount('signup')}>Create account</button>
-        <p>Prefer to try it first? Guest mode saves progress on this device and includes curated practice.</p>
-        <button className="subtle-button" onClick={app.chooseGuest}>Continue as guest</button>
+  return <main className="entry-page welcome">
+    <header className="entry-header">
+      <span className="brand"><span className="brand-mark"><Sprout size={24} /></span>growth<span className="brand-light">os</span></span>
+      <span className="entry-header-note"><Heart size={15} aria-hidden="true" /> A little better, together</span>
+    </header>
+    <div className="welcome-hero">
+      <section className="welcome-copy" aria-labelledby="welcome-title">
+        <h2 className="entry-eyebrow"><span /> Welcome to Growth OS</h2>
+        <h1 id="welcome-title">Small steps.<br /><span>A brighter you.</span></h1>
+        <p>A little learning. A habit that sticks. A companion growing right beside you.</p>
+        <div className="welcome-actions">
+          <button className="primary-button" onClick={() => app.openAccount('signup')}>Create account <ArrowRight size={19} aria-hidden="true" /></button>
+          <button className="secondary-button" onClick={() => app.openAccount('signin')}>Sign in</button>
+        </div>
+        <div className="welcome-guest">
+          <button className="text-button" onClick={app.chooseGuest}>Continue as guest <ArrowRight size={16} aria-hidden="true" /></button>
+          <span>Try it first. Progress stays on this device.</span>
+        </div>
       </section>
+      <EntryGarden />
     </div>
+    <section className="welcome-features" aria-label="A little space for your growth">
+      <div><span className="entry-feature-icon"><Leaf size={22} aria-hidden="true" /></span><div><h3>Small habits</h3><p>One doable step at a time.</p></div></div>
+      <div><span className="entry-feature-icon"><BookOpen size={22} aria-hidden="true" /></span><div><h3>Curious minds</h3><p>Videos and courses, your way.</p></div></div>
+      <div><span className="entry-feature-icon"><Sparkles size={22} aria-hidden="true" /></span><div><h3>A growing companion</h3><p>Your effort brings its world to life.</p></div></div>
+    </section>
+    <footer className="entry-footer">Made for progress. Room for being human.</footer>
   </main>;
 }

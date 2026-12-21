@@ -5,6 +5,12 @@ Build a useful personal growth PWA with an animated companion, virtual game curr
 Status: local implementation delivered; connected-service rollout and the full release gate remain open. Product decisions include the October 15, 2026 clarification below. `AGENTS.md` governs implementation work.
 
 
+## Landing and account refresh — 21 December 2026
+
+Refresh the welcome, sign-in and create-account screens with a coordinated garden identity: a shared decorative plant illustration, warm yellow/sage accents, rounded form cards, concise copy and clear account/guest actions. Keep the mobile form first, preserve labels and password controls, and respect reduced motion and hidden-page animation pausing. No authentication, email, storage or provider configuration changes. Status: implemented and locally verified.
+
+Validation: build and lint pass; all 21 targeted browser journeys pass across desktop Chromium, Android layout and iPhone WebKit. Coverage includes narrow welcome choices, form validation, enlarged text, password visibility, blocked email-confirmation signup, successful fixture signup/sign-in, recovery, sign-out and return from 404. Desktop and phone screenshots were reviewed in dark and light appearance. Provider requests use fixtures, not live accounts. No push or deployment performed.
+
 ## Frontend maintainability — 21 December 2026
 
 The user requested an assessment, a plan and implementation. [FRONTEND_IMPLEMENTATION_PLAN.md](FRONTEND_IMPLEMENTATION_PLAN.md) records the source findings, ordered changes and acceptance checks before implementation: strict type/layer safeguards, focused app lifecycle hooks, a smaller Learn coordinator, preserved drafts/account isolation, optional tool loading and production-preview regression verification. Status: implemented and locally verified.
