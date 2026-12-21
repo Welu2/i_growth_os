@@ -5,6 +5,12 @@ Build a useful personal growth PWA with an animated companion, virtual game curr
 Status: local implementation delivered; connected-service rollout and the full release gate remain open. Product decisions include the October 15, 2026 clarification below. `AGENTS.md` governs implementation work.
 
 
+## Shorter account forms — 21 December 2026
+
+Follow-up: use Sign in / Sign up consistently and make Sign in the main landing action. Remove the form's welcome phrases and introductory paragraphs, place a small icon beside the heading, shorten the password hint and account-switch links, and center the submit label. Keep accessible eye controls, actionable validation and a brief email-reset availability note. Tighten spacing and align browser autofill colors with the fields. Status: implemented and locally verified.
+
+Validation: build and lint pass; all 15 existing account browser checks pass on desktop Chromium, Android layout and iPhone WebKit. Phone screenshots confirm both forms fit a 390 × 844 viewport; 320 px and enlarged-text checks also pass. Authentication requests use fixtures. No push or deployment performed.
+
 ## Landing and account refresh — 21 December 2026
 
 Refresh the welcome, sign-in and create-account screens with a coordinated garden identity: a shared decorative plant illustration, warm yellow/sage accents, rounded form cards, concise copy and clear account/guest actions. Keep the mobile form first, preserve labels and password controls, and respect reduced motion and hidden-page animation pausing. No authentication, email, storage or provider configuration changes. Status: implemented and locally verified.

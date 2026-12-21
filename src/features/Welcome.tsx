@@ -15,8 +15,8 @@ export function Welcome({ app }: { app: GrowthController }) {
         <h1 id="welcome-title">Small steps.<br /><span>A brighter you.</span></h1>
         <p>A little learning. A habit that sticks. A companion growing right beside you.</p>
         <div className="welcome-actions">
-          <button className="primary-button" onClick={() => app.openAccount('signup')}>Create account <ArrowRight size={19} aria-hidden="true" /></button>
-          <button className="secondary-button" onClick={() => app.openAccount('signin')}>Sign in</button>
+          <button className="primary-button" onClick={() => app.openAccount('signin')}>Sign in <ArrowRight size={19} aria-hidden="true" /></button>
+          <button className="secondary-button" onClick={() => app.openAccount('signup')}>Sign up</button>
         </div>
         <div className="welcome-guest">
           <button className="text-button" onClick={app.chooseGuest}>Continue as guest <ArrowRight size={16} aria-hidden="true" /></button>

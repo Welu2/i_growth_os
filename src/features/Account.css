@@ -19,18 +19,22 @@
 .account-switch { display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 12px; }
 .account-page.entry-page { background: none; }
 .account-layout .account-content { width: 100%; margin: 0; }
-.account-card { padding: clamp(24px, 3vw, 40px); border: 1px solid var(--line); border-radius: 28px; background: var(--panel); box-shadow: 0 18px 60px #00000012; }
-.account-card .account-heading { gap: 10px; margin-bottom: 28px; }
+.account-card { padding: clamp(24px, 3vw, 32px); border: 1px solid var(--line); border-radius: 24px; background: var(--panel); box-shadow: 0 18px 60px #00000012; }
+.account-card .account-heading { display: flex; align-items: center; gap: 14px; margin-bottom: 24px; }
+.account-heading .account-emblem { width: 44px; height: 44px; margin: 0; border-radius: 14px; flex-shrink: 0; }
 .account-emblem { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 18px; background: var(--growth); color: var(--growth-ink); margin-bottom: 8px; transform: rotate(-5deg); }
-.account-card h1 { font-size: clamp(1.9rem, 3vw, 2.5rem); font-weight: 800; }
+.account-card h1 { font-size: clamp(1.7rem, 3vw, 2rem); font-weight: 800; }
 .account-card .account-heading p { font-size: .9rem; }
 .account-card .account-form { gap: 18px; }
-.account-card .account-fields { gap: 20px; }
+.account-card .account-fields { gap: 16px; }
 .account-card .account-field > label { font-size: .875rem; font-weight: 700; }
 .account-card input, .account-card .password-control { border-radius: 13px; }
 .account-card input { min-height: 52px; }
 .account-card .password-control:focus-within { border-color: var(--accent); }
-.account-card .primary-button { min-height: 52px; border-radius: 14px; justify-content: space-between; padding-inline: 20px; }
+.account-card .primary-button { min-height: 52px; border-radius: 14px; justify-content: center; padding-inline: 20px; }
+.account-card .password-toggle span { display: none; }
+.account-card .password-control input { border-radius: 12px 0 0 12px; }
+.account-card input:is(:autofill, :-webkit-autofill) { -webkit-text-fill-color: var(--text); caret-color: var(--text); box-shadow: 0 0 0 1000px var(--input) inset; }
 .account-password-note { display: flex; gap: 8px; align-items: flex-start; font-size: .75rem; }
 .account-password-note svg { flex-shrink: 0; margin-top: 3px; }
 .account-card .account-switch { gap: 4px 8px; padding-top: 16px; }

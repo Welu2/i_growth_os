@@ -3,7 +3,7 @@ import type { GrowthController } from '../app/useGrowth';
 import { auth, signUpWithoutEmail } from '../services/cloud';
 import { accountFeedback, validateAccount, type AccountFields, type AccountMode } from '../services/accountFeedback';
 import { PasswordField } from '../components/PasswordField';
-import { ArrowRight, HeartHandshake, LockKeyhole, Sprout } from 'lucide-react';
+import { LockKeyhole, Sprout } from 'lucide-react';
 import './Account.css';
 export function AccountForm({ app, initialMode = 'signin' }: { app: GrowthController; initialMode?: AccountMode }) {
   const [mode, setMode] = useState(initialMode);
@@ -34,20 +34,20 @@ export function AccountForm({ app, initialMode = 'signin' }: { app: GrowthContro
     } catch (e) { setError(accountFeedback(e).message); }
     finally { inFlight.current = false; setBusy(false); }
   }
-  const title = mode === 'signin' ? 'Sign in' : 'Create account';
+  const title = mode === 'signin' ? 'Sign in' : 'Sign up';
   return <div className="account-content account-card">
-    <div className="account-heading"><span className="account-emblem">{mode === 'signin' ? <HeartHandshake size={26} aria-hidden="true" /> : <Sprout size={26} aria-hidden="true" />}</span><span className="entry-eyebrow">{mode === 'signin' ? 'Hello again, you.' : 'A fresh little beginning.'}</span><h1 ref={heading} tabIndex={-1}>{title}</h1><p>{mode === 'signin' ? 'Your next small step is waiting.' : 'Make a home for your habits, lessons, and companion.'}</p></div>
+    <div className="account-heading"><span className="account-emblem"><Sprout size={24} aria-hidden="true" /></span><h1 ref={heading} tabIndex={-1}>{title}</h1></div>
     {!auth ? <p role="status" className="callout">Account sign-in is unavailable in this version. You can continue on this device and try again later.</p> : <form ref={form} className="account-form" noValidate onSubmit={(e) => { e.preventDefault(); void submit(); }} aria-busy={busy}>
       <fieldset disabled={busy} className="account-fields">
         <div className="account-field"><label htmlFor={emailId}>Email</label><input id={emailId} type="email" inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false} placeholder="you@example.com" required maxLength={254} value={fields.email} onChange={(e) => update('email', e.target.value)} onBlur={() => touch('email')} aria-invalid={Boolean(touched.email && errors.email)} aria-describedby={touched.email && errors.email ? `${emailId}-error` : undefined} />{touched.email && errors.email && <p id={`${emailId}-error`} className="field-error">{errors.email}</p>}</div>
-        <PasswordField key={mode} label="Password" value={fields.password} onChange={(v) => update('password', v)} onBlur={() => touch('password')} error={touched.password ? errors.password : undefined} hint={mode === 'signup' ? 'Use at least 8 characters. A unique passphrase works well.' : undefined} autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} />
+        <PasswordField key={mode} label="Password" value={fields.password} onChange={(v) => update('password', v)} onBlur={() => touch('password')} error={touched.password ? errors.password : undefined} hint={mode === 'signup' ? '8+ characters' : undefined} autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} />
         {mode === 'signup' && <PasswordField label="Confirm password" value={fields.confirm} onChange={(v) => update('confirm', v)} onBlur={() => touch('confirm')} error={touched.confirm ? errors.confirm : undefined} autoComplete="new-password" />}
       </fieldset>
       {error && <p className="account-feedback error" role="alert">{error}</p>}
       {!app.online && <p className="account-feedback" role="status">You’re offline. Reconnect to continue with your account.</p>}
-      <button className="primary-button wide" disabled={busy || !app.online}>{busy ? (mode === 'signup' ? 'Creating account…' : 'Signing in…') : title}<ArrowRight size={18} aria-hidden="true" /></button>
-      <p className="fine-print account-password-note"><LockKeyhole size={15} aria-hidden="true" /><span>Keep your password safe. Email resets are off.</span></p>
-      <div className="account-switch">{mode === 'signin' ? <><p>New to Growth OS?</p><button type="button" className="text-button" disabled={busy} onClick={() => changeMode('signup')}>Create an account</button></> : <button type="button" className="text-button" disabled={busy} onClick={() => changeMode('signin')}>Back to sign in</button>}</div>
+      <button className="primary-button wide" disabled={busy || !app.online}>{busy ? (mode === 'signup' ? 'Signing up…' : 'Signing in…') : title}</button>
+      <p className="fine-print account-password-note"><LockKeyhole size={15} aria-hidden="true" /><span>Email resets are off.</span></p>
+      <div className="account-switch"><p>{mode === 'signin' ? 'New here?' : 'Have an account?'}</p><button type="button" className="text-button" disabled={busy} onClick={() => changeMode(mode === 'signin' ? 'signup' : 'signin')}>{mode === 'signin' ? 'Sign up' : 'Sign in'}</button></div>
     </form>}
   </div>;
 }
