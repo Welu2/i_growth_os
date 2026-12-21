@@ -4,5 +4,29 @@
   "rules": {
     "react/rules-of-hooks": "error",
     "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
+  },
+  "overrides": [
+    {
+      "files": ["src/app/**/*.{ts,tsx}", "src/features/learn/**/*.{ts,tsx}", "src/App.tsx", "src/features/Learn.tsx"],
+      "rules": { "react/exhaustive-deps": "error" }
+    },
+    {
+      "files": ["src/domain/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": ["error", { "patterns": [{ "group": ["react", "react/*", "react-dom", "react-dom/*", "**/app/**", "**/features/**", "**/components/**", "**/services/**", "**/data/**"], "message": "Domain rules must not depend on UI, services or persistence." }] }]
+      }
+    },
+    {
+      "files": ["src/data/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": ["error", { "patterns": [{ "group": ["react", "react/*", "react-dom", "react-dom/*", "**/app/**", "**/features/**", "**/components/**", "**/services/**"], "message": "Persistence must not depend on UI or service orchestration." }] }]
+      }
+    },
+    {
+      "files": ["src/services/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": ["error", { "patterns": [{ "group": ["react", "react/*", "react-dom", "react-dom/*", "**/app/**", "**/features/**", "**/components/**"], "message": "Services must not import the UI or app hooks." }] }]
+      }
+    }
+  ]
 }

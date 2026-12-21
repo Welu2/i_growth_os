@@ -5,6 +5,12 @@ Build a useful personal growth PWA with an animated companion, virtual game curr
 Status: local implementation delivered; connected-service rollout and the full release gate remain open. Product decisions include the October 15, 2026 clarification below. `AGENTS.md` governs implementation work.
 
 
+## Frontend maintainability — 21 December 2026
+
+The user requested an assessment, a plan and implementation. [FRONTEND_IMPLEMENTATION_PLAN.md](FRONTEND_IMPLEMENTATION_PLAN.md) records the source findings, ordered changes and acceptance checks before implementation: strict type/layer safeguards, focused app lifecycle hooks, a smaller Learn coordinator, preserved drafts/account isolation, optional tool loading and production-preview regression verification. Status: implemented and locally verified.
+
+Validation: build, lint, all 206 unit/database/backend tests, Worker types and compiled API checks pass. The 174-case desktop/Android/iPhone browser run exposed hidden return guidance and outdated multi-tab/Drive fixtures; all affected cases pass after correction and targeted rechecks (details in the frontend plan). The Learn chunk is 86.38 kB before compression, down from 109.78 kB; optional chess and Drive have separate loading boundaries. Further course-module cleanup and performance profiling remain candidates, not completed work. No push or deployment performed.
+
 ## Status pages and motion — 21 December 2026
 
 Plan: add a reusable, concise status scene for missing pages, loading, rendering errors and unavailable offline chunks; build 404.html with a no-JavaScript fallback and client-side unknown-path handling for the cached shell; contain rendering failures without clearing saved state; add gentle page/card entrance motion and animated plant artwork. Respect OS/app reduced motion and hidden tabs. Keep API routing, root auth redirects, sync and offline saved content intact. Verify direct unknown URLs, home/reload recovery, rejected lazy imports, saved-data retention, offline shell navigation, no-JS 404, keyboard access and narrow layouts. Status: implemented and locally verified.

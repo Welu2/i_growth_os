@@ -41,7 +41,7 @@ export function Today({ app, openAssistant, openLearn, openProgress, openHome }:
       <div className="daily-invitation">
         <span className="spark-label"><Zap size={15} fill="currentColor" /> A fresh chance to feel good</span>
         <h2>Small steps.<br /><span>Big energy.</span><Sun className="headline-sun" size={76} strokeWidth={1.5} aria-hidden="true" /></h2>
-        <p>{loop.restarting ? 'Pick up where you left off. Your garden kept its progress.' : loop.lastWin && loop.lastWin.day < day ? 'Your last small step still counts. Ready for another?' : 'Do something for you. Watch your world grow.'}</p>
+        <p className={loop.restarting || (loop.lastWin && loop.lastWin.day < day) ? 'return-note' : undefined}>{loop.restarting ? 'Pick up where you left off. Your garden kept its progress.' : loop.lastWin && loop.lastWin.day < day ? 'Your last small step still counts. Ready for another?' : 'Do something for you. Watch your world grow.'}</p>
       </div>
       <section className="next-step" aria-label="Your next step" tabIndex={-1}>
         <div className="next-step-top"><span className="eyebrow"><Zap size={16} fill="currentColor" /> {nextHabit ? 'Your next win' : loop.finished ? 'You made it happen' : loop.resting ? 'Room to rest' : 'Start your own thing'}</span><span className="next-step-stamp" aria-hidden="true"><ArrowUpRight size={25} /></span></div>

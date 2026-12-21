@@ -111,12 +111,54 @@ test('imports are reviewed, backed up, restored and removed with their resource'
   await expect(page.getByLabel('My notes')).toHaveValue('Keep my notes too');
 });
 
+test('library drafts survive filters, learning views and a remote notes conflict', async ({ page, context }) => {
+  await setup(page);
+  await page.getByLabel('My notes').fill('My unsaved notes');
+  await page.getByLabel('Collection', { exact: true }).fill('My draft collection');
+  await page.getByLabel('Search your library').fill('No matching resource');
+  await expect(page.getByText('No matches', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Clear search', exact: true }).click();
+  await page.getByRole('button', { name: /^Courses / }).click();
+  await page.getByRole('button', { name: /^Library / }).click();
+  await expect(page.getByLabel('My notes')).toHaveValue('My unsaved notes');
+  await expect(page.getByLabel('Collection', { exact: true })).toHaveValue('My draft collection');
+
+  await page.getByRole('button', { name: 'Save a resource', exact: true }).click();
+  await page.getByLabel('Give it a name').fill('Another video draft');
+  await page.getByLabel('Video link').fill('https://youtu.be/aqz-KE-bpKQ');
+  await page.getByRole('button', { name: 'Close dialog' }).click();
+  await page.getByRole('button', { name: 'Videos', exact: true }).click();
+  await page.getByRole('button', { name: /^Library / }).click();
+  await page.getByRole('button', { name: 'Save a resource', exact: true }).click();
+  await expect(page.getByLabel('Give it a name')).toHaveValue('Another video draft');
+  await expect(page.getByLabel('Video link')).toHaveValue('https://youtu.be/aqz-KE-bpKQ');
+  await page.getByRole('button', { name: 'Close dialog' }).click();
+
+  const other = await context.newPage();
+  await other.goto('/');
+  await other.getByRole('button', { name: 'Continue as guest', exact: true }).click();
+  await library(other);
+  await other.getByLabel('My notes').fill('Notes saved in another tab');
+  await other.getByRole('button', { name: 'Save notes', exact: true }).click();
+  await expect(other.getByText('Notes saved.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Load latest notes' })).toBeVisible();
+  await page.getByRole('button', { name: 'Save notes', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('changed');
+  await expect(page.getByLabel('My notes')).toHaveValue('My unsaved notes');
+  await expect(page.getByLabel('Collection', { exact: true })).toHaveValue('My draft collection');
+  await page.getByRole('button', { name: 'Load latest notes' }).click();
+  await expect(page.getByLabel('My notes')).toHaveValue('Notes saved in another tab');
+  await other.close();
+});
+
 test('a replacement conflict retains the losing tab draft', async ({ page, context }) => {
   await setup(page); await saveText(page, 'Original source');
   await page.getByRole('button', { name: 'Replace transcript', exact: true }).click();
   const first = page.getByRole('dialog', { name: 'Replace imported transcript' });
   await first.getByLabel('Transcript text', { exact: true }).fill('My unsaved draft');
-  const other = await context.newPage(); await other.goto('/'); await library(other);
+  const other = await context.newPage(); await other.goto('/');
+  await other.getByRole('button', { name: 'Continue as guest', exact: true }).click();
+  await library(other);
   await other.getByText('Transcript and local search', { exact: true }).click();
   await other.getByRole('button', { name: 'Replace transcript', exact: true }).click();
   const second = other.getByRole('dialog', { name: 'Replace imported transcript' });

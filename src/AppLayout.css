@@ -48,6 +48,7 @@
 .app-shell .today-greeting h1 { font-size: 1.1rem; }
 .app-shell .daily-invitation h2 { font-size: clamp(2.6rem, 4.7vw, 4.3rem); margin-block: 12px; }
 .app-shell .daily-invitation > p { display: none; }
+.app-shell .daily-invitation > p.return-note { display: block; }
 @media (max-width: 800px) {
   .app-shell .main-content { padding-top: 16px; padding-bottom: calc(112px + env(safe-area-inset-bottom)); }
   .app-shell .page-intro { flex-direction: row; align-items: center; }

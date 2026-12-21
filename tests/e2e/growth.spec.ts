@@ -65,6 +65,7 @@ test('resources, safe notes, explicit template assistant and mobile layout', asy
 });
 test('multi-tab habit completion cannot duplicate XP', async ({ page, context }) => {
   await onboard(page); const second = await context.newPage(); await second.goto('/');
+  await second.getByRole('button', { name: 'Continue as guest', exact: true }).click();
   await expect(second.getByRole('heading', { name: 'Hey, Ada. Good to see you.' })).toBeVisible();
   await page.getByRole('button', { name: 'Complete Draw for ten minutes', exact: true }).click();
   await expect(second.getByRole('button', { name: 'Complete Draw for ten minutes', exact: true })).toBeDisabled();

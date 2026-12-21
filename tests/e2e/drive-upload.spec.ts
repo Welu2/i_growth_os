@@ -3,6 +3,27 @@ import { loadEnv } from 'vite';
 
 const configured = Boolean(process.env.VITE_GOOGLE_DRIVE_CLIENT_ID || loadEnv('production', process.cwd(), 'VITE_').VITE_GOOGLE_DRIVE_CLIENT_ID);
 test('Drive upload is optional, consented and scoped to a user-selected file', async ({ page }) => {
+  const uploadedBodies: string[] = [];
+  await page.exposeFunction('recordDriveUpload', (body: string) => { uploadedBodies.push(body); });
+  // WebKit's route.fulfill rejects redirect statuses. Drive uses 308 for an
+  // unfinished upload, so reconstruct that response after the fixture transport.
+  await page.addInitScript(() => {
+    const fetch = window.fetch.bind(window);
+    window.fetch = async (...args) => {
+      // WebKit also omits Blob data from intercepted request.postData(). Check
+      // the actual bytes supplied to fetch, without replacing the upload body.
+      if (args[0] === 'https://www.googleapis.com/upload/drive/v3/files?upload_id=fixture'
+        && args[1]?.method === 'PUT' && args[1].body instanceof Blob && args[1].body.size) {
+        await (window as Window & { recordDriveUpload: (body: string) => Promise<void> })
+          .recordDriveUpload(await args[1].body.text());
+      }
+      const response = await fetch(...args);
+      if (response.headers.get('x-fixture-upload-status') === '308') {
+        return new Response(null, { status: 308 });
+      }
+      return response;
+    };
+  });
   await page.route('https://accounts.google.com/gsi/client', (route) => route.fulfill({ contentType: 'application/javascript', body: `window.google={accounts:{oauth2:{initTokenClient: function(config){if(config.scope!=='https://www.googleapis.com/auth/drive.file'||config.include_granted_scopes!==false) throw new Error('Excess scope');return{requestAccessToken: function(){config.callback({access_token:'fixture-drive-token',expires_in:3600,scope:config.scope});}};},revoke:function(token,callback){callback({successful:true});}}}};` }));
   let mediaRequests = 0;
   await page.route('https://www.googleapis.com/**', async (route) => {
@@ -14,9 +35,10 @@ test('Drive upload is optional, consented and scoped to a user-selected file', a
       expect(request.postDataJSON()).toEqual({ id: 'fixture-drive-video', name: 'practice.mp4', mimeType: 'video/mp4', appProperties: { source: 'i-growth-os' } });
       return route.fulfill({ status: 200, headers: { Location: 'https://www.googleapis.com/upload/drive/v3/files?upload_id=fixture', 'Access-Control-Expose-Headers': 'Location, Range' } });
     }
-    if (request.headers()['content-range'].includes('*')) return route.fulfill({ status: 308 });
+    if (request.headers()['content-range'].includes('*')) return route.fulfill({
+      status: 200, headers: { 'x-fixture-upload-status': '308', 'Access-Control-Expose-Headers': 'x-fixture-upload-status' },
+    });
     mediaRequests++;
-    expect(request.postData()).toBe('my selected video');
     return route.fulfill({ json: { id: 'fixture-drive-video' } });
   });
   await page.goto('/');
@@ -44,6 +66,7 @@ test('Drive upload is optional, consented and scoped to a user-selected file', a
   await expect(dialog.getByRole('link', { name: 'Open saved video in Google Drive ↗' })).toHaveAttribute('href', 'https://drive.google.com/file/d/fixture-drive-video/view');
   await expect(dialog.getByRole('button', { name: 'Saved in Google Drive' })).toBeDisabled();
   expect(mediaRequests).toBe(1);
+  expect(uploadedBodies).toEqual(['my selected video']);
   const storage = await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }));
   expect(storage).not.toContain('fixture-drive-token');
   await dialog.getByRole('button', { name: 'Disconnect and revoke Google access' }).click();

@@ -127,6 +127,17 @@ Build, lint, Worker type checks, 72 unit/database/backend tests, and 30 producti
 
 Historical setup blockers in this iteration have since changed; see [Current verification and setup status](#current-verification-and-setup-status). Browser fixtures do not replace live provider or physical-device verification.
 
+## Frontend structure
+
+[The frontend implementation plan](FRONTEND_IMPLEMENTATION_PLAN.md) records the review, acceptance checks and remaining work candidates.
+
+- `src/App.tsx` selects account-entry screens and the active tab. `src/app/AppShell.tsx` owns shared navigation/layout; `AppAlerts.tsx` and `useAppEffects.ts` own notices and browser appearance effects.
+- `src/app/useGrowth.ts` coordinates the account and domain commands. `useWorkspace.ts` observes the active owner's data; `useAccountSync.ts` owns sync scheduling and protocol recovery. `src/data/observations.ts` owns cancellable database subscriptions and consistent document/outbox snapshots.
+- `src/features/Learn.tsx` coordinates learning views. `src/features/learn/` holds the library, resource editor, save dialog, personal practice, pure selectors and local-transcript hook. Editors stay mounted across learning views/filters to preserve drafts; hidden video players unmount. Chess and Drive upload load when opened.
+- `src/domain/` owns validated business rules; `src/data/` owns local persistence; `src/services/` owns external integrations. Lint rules prevent reverse imports from these layers into UI. Keep feature-only selectors beside their feature and pass focused props to new components where practical.
+
+The frontend build enforces TypeScript strict mode. Effect dependencies are checked in the app orchestration and extracted Learn modules. Existing features can continue using the compatible `GrowthController`; loaded feature entry points use `ReadyGrowthController` after the app's loading gate. Account changes reset mounted feature state, and stale asynchronous results must be ignored. No render, selector, animation or navigation action issues rewards.
+
 ## Run locally
 
 Requires Node.js 22 or later.
