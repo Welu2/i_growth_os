@@ -90,7 +90,7 @@ test('library search and all expanded views remain usable on a narrow screen', a
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.getByLabel('My notes').fill('Look at the edges first.');
   await page.getByLabel('Search your library').fill('missing');
-  await expect(page.getByRole('heading', { name: 'Nothing matches just yet.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'No matches' })).toBeVisible();
   await page.getByRole('button', { name: 'Clear filters' }).click();
   await expect(page.getByLabel('My notes')).toHaveValue('Look at the edges first.');
   await page.getByRole('button', { name: /^Courses / }).click();

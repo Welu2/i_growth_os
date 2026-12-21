@@ -5,6 +5,12 @@ Build a useful personal growth PWA with an animated companion, virtual game curr
 Status: local implementation delivered; connected-service rollout and the full release gate remain open. Product decisions include the October 15, 2026 clarification below. `AGENTS.md` governs implementation work.
 
 
+## Library text reduction — 21 December 2026
+
+Follow-up: remove the Learn subtitle; use icons for Library add/upload/play/external/practice/save actions; reveal collection filters and storage information only on request; hide empty collection controls and shorten empty-state and save-form copy. Accessible names, tooltips, conflict messages, notes and transcript privacy information remain available. The supplied screenshot shows the pre-4b7160b layout; local commits still need publishing before the live site changes.
+
+Validation: build and lint pass; all 12 targeted desktop/Android/iPhone browser checks pass, including saving notes, collection filtering, duplicate detection, transcript import/export/restore, offline reload, and the storage-info disclosure. Desktop and phone screenshots were reviewed. The existing bundle warning remains. No push or deployment performed.
+
 ## Compact tab layouts and search — 21 December 2026
 
 Plan: simplify page headers and shared controls; replace the oversized promotional footer with install/sync utilities; give Videos, Courses, Library and Settings their own compact search; use familiar icons for secondary actions with accessible names; make topic suggestions run discovery immediately. Keep course creation optional, readable learning content, explicit AI consent and in-app playback. Verify the production preview at phone/tablet/desktop widths, enlarged text and both themes, plus search, saved-course, settings and offline journeys before committing. Status: implemented and locally verified.

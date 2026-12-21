@@ -8,3 +8,16 @@
 .transcript-passages p { white-space: pre-wrap; }
 .collection-editor { display: grid; gap: .5rem; }
 .transcript-preview { margin-top: 1.5rem; }
+
+.library-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.library-actions .filter-active { background: var(--hover); color: var(--accent); }
+.library-info { margin-bottom: 16px; }
+.library-filters { max-width: 360px; }
+.resource-card .resource-save { margin-left: auto; display: flex; }
+.resource-card .collection-editor { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
+.resource-card .collection-editor > p { grid-column: 1 / -1; }
+@media (max-width: 600px) {
+  .app-shell .library-toolbar { flex-wrap: wrap; gap: 8px; }
+  .library-toolbar > .compact-search { flex-basis: 100%; }
+  .library-actions { margin-left: auto; }
+}

@@ -36,6 +36,7 @@ test('library imports timed text, prevents duplicates, filters collections and s
   await setup(page);
   await page.getByLabel('Collection', { exact: true }).fill('Chess');
   await page.getByRole('button', { name: 'Save collection', exact: true }).click();
+  await page.getByRole('button', { name: 'Filter library', exact: true }).click();
   await page.getByLabel('Filter by collection').selectOption('Chess');
   const dialog = await openImport(page);
   await dialog.getByLabel('Choose transcript file').setInputFiles({ name: 'lesson.srt', mimeType: 'application/x-subrip', buffer: Buffer.from('1\n00:00:01,250 --> 00:00:05,000\nA rook moves in straight lines.\n\n2\n00:00:06,000 --> 00:00:08,000\nሰላም ዓለም') });

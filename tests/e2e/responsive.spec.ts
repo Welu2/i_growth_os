@@ -102,8 +102,14 @@ test('settings search preserves drafts and icon actions stay reachable', async (
   await expect(page.getByRole('button', { name: 'Save a resource', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Save a video file to Google Drive', exact: true })).toBeVisible();
   await page.getByLabel('Search your library').fill('not saved');
-  await expect(page.getByText('Nothing matches just yet.')).toBeVisible();
+  await expect(page.getByText('No matches')).toBeVisible();
   await page.getByRole('button', { name: 'Clear search' }).click();
-  await expect(page.getByText('A shelf for your curiosity.')).toBeVisible();
+  await expect(page.getByText('No saved videos')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Filter library', exact: true })).toHaveCount(0);
+  await expect(page.locator('#library-info')).toBeHidden();
+  await page.getByRole('button', { name: 'Library storage information' }).click();
+  await expect(page.locator('#library-info')).toBeVisible();
+  await page.getByRole('button', { name: 'Library storage information' }).click();
   await fits(page);
+  await page.locator('.learn-page').screenshot({ path: `test-results/library-icons-${test.info().project.name}.png`, animations: 'disabled' });
 });
