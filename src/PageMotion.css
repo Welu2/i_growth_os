@@ -1,0 +1,15 @@
+/* Brief arrival motion; no layout movement or continuous animation on reading content. */
+.page-enter { animation: page-arrive 340ms cubic-bezier(.2,.8,.2,1); }
+.page-enter .page-intro, .page-enter .view-switch { animation: content-arrive 320ms ease-out both; }
+.page-enter .view-switch { animation-delay: 35ms; }
+.learning-video-card, .course-card { animation: content-arrive 320ms ease-out both; }
+.learning-video-card:nth-child(2), .course-card:nth-child(2) { animation-delay: 40ms; }
+.learning-video-card:nth-child(3), .course-card:nth-child(3) { animation-delay: 80ms; }
+@keyframes content-arrive { from { opacity: .3; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+@media (hover: hover) {
+  .view-switch button:hover:not([aria-pressed='true']), .desktop-nav button:hover:not(.active) { background: var(--hover); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .page-enter, .page-enter *, .learning-video-card, .course-card { animation: none !important; transition: none !important; }
+}
+.reduce-motion .page-enter, .reduce-motion .page-enter * { animation: none !important; transition: none !important; }

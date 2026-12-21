@@ -5,6 +5,14 @@ Build a useful personal growth PWA with an animated companion, virtual game curr
 Status: local implementation delivered; connected-service rollout and the full release gate remain open. Product decisions include the October 15, 2026 clarification below. `AGENTS.md` governs implementation work.
 
 
+## Status pages and motion — 21 December 2026
+
+Plan: add a reusable, concise status scene for missing pages, loading, rendering errors and unavailable offline chunks; build 404.html with a no-JavaScript fallback and client-side unknown-path handling for the cached shell; contain rendering failures without clearing saved state; add gentle page/card entrance motion and animated plant artwork. Respect OS/app reduced motion and hidden tabs. Keep API routing, root auth redirects, sync and offline saved content intact. Verify direct unknown URLs, home/reload recovery, rejected lazy imports, saved-data retention, offline shell navigation, no-JS 404, keyboard access and narrow layouts. Status: implemented and locally verified.
+
+The hosted 404 has a separate entry that does not initialize account services. Browser checks exposed WebKit retaining failed speculative module downloads across reloads; lazy-page JS now uses native imports, while initial HTML preloads, lazy CSS and PWA precaching remain. This trades a possible extra request round trip on an uncached tab for reliable recovery. The initial preference test also needed to await asynchronous persistence, and its loading assertion now distinguishes the page status from the PWA status.
+
+Validation: build, lint, compiled API runtime and eight API unit checks pass. All 27 final production-preview browser checks pass across desktop Chromium, Android layout and iPhone WebKit, including the 15 new status-page journeys, offline progress/rewards, responsive tabs, enlarged text, theme persistence and video autoplay. Phone screenshots were reviewed. The existing bundle-size warning remains. No push or deployment performed; Vercel's actual HTTP 404 response and physical-phone behavior still need verification after publishing.
+
 ## Library text reduction — 21 December 2026
 
 Follow-up: remove the Learn subtitle; use icons for Library add/upload/play/external/practice/save actions; reveal collection filters and storage information only on request; hide empty collection controls and shorten empty-state and save-form copy. Accessible names, tooltips, conflict messages, notes and transcript privacy information remain available. The supplied screenshot shows the pre-4b7160b layout; local commits still need publishing before the live site changes.
