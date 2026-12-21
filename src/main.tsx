@@ -7,11 +7,17 @@ import { StatusPage } from './components/StatusPage'
 import './features/Today.css'
 import './AppLayout.css'
 import './PageMotion.css'
+import { applyUpdateOnLoad } from './services/appUpdate'
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <AppErrorBoundary fullPage>
-      {['/', '/index.html'].includes(window.location.pathname) ? <App /> : <StatusPage kind="not-found" fullPage />}
-    </AppErrorBoundary>
-  </StrictMode>,
-)
+const root = createRoot(document.getElementById('root')!)
+root.render(<StatusPage kind="loading" fullPage message="Opening your space…" />)
+void applyUpdateOnLoad().then((reloading) => {
+  if (reloading) return
+  root.render(
+    <StrictMode>
+      <AppErrorBoundary fullPage>
+        {['/', '/index.html'].includes(window.location.pathname) ? <App /> : <StatusPage kind="not-found" fullPage />}
+      </AppErrorBoundary>
+    </StrictMode>,
+  )
+})

@@ -5,6 +5,12 @@ Build a useful personal growth PWA with an animated companion, virtual game curr
 Status: local implementation delivered; connected-service rollout and the full release gate remain open. Product decisions include the October 15, 2026 clarification below. `AGENTS.md` governs implementation work.
 
 
+## Updates on refresh and icon navigation — 21 December 2026
+
+Plan: check an existing service-worker registration before mounting the workspace, activate a ready update and reload once automatically. Bound startup waiting, retain the offline shell when checking fails, and guard against reload loops. Never clear account storage or queued commands. Keep open tabs from reloading in the middle of editing; replace the routine update prompt with a short refresh notice. Replace the account Back label with an accessible arrow button. Status: implemented and locally verified.
+
+Validation: build, lint and all 12 update unit tests pass. All 39 production-preview browser checks pass across desktop Chromium, Android layout and iPhone WebKit. A real loopback server serves successive versions of the generated worker to verify ready/new update activation on refresh, a single automatic reload, retained guest progress and account outbox entries, untouched drafts in another tab, failed update checks and offline reload. Existing protocol recovery, lazy-page recovery and account navigation also pass. Startup waits at most six seconds; unavailable loop-guard storage disables automatic activation. Older installed builds may need their old update action once to acquire this behavior. No push or deployment performed.
+
 ## Shorter account forms — 21 December 2026
 
 Follow-up: use Sign in / Sign up consistently and make Sign in the main landing action. Remove the form's welcome phrases and introductory paragraphs, place a small icon beside the heading, shorten the password hint and account-switch links, and center the submit label. Keep accessible eye controls, actionable validation and a brief email-reset availability note. Tighten spacing and align browser autofill colors with the fields. Status: implemented and locally verified.

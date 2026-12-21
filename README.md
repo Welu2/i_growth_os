@@ -20,6 +20,14 @@ This response means the browser app and API use different sync protocols. Sync i
 
 The recovery panel pauses automatic sync retries, checks/activates the existing service worker and reloads only after the user's explicit action. **Retry sync** checks compatibility again without deleting local data. If the API reports an older protocol than the frontend, the panel explains that the matching backend needs deployment rather than repeatedly reloading. The public health endpoint reports the API protocol; the current frontend and backend must both use version 9. This change adds no storage migration.
 
+## App updates on refresh
+
+Opening or refreshing the app checks an existing service-worker registration before the workspace mounts. A ready update activates and reloads automatically once, with no second update-button click. Startup waits at most six seconds; offline, failed or slow checks leave the cached app usable. A session guard prevents reload loops. Updates do not clear IndexedDB, account sessions or queued commands.
+
+An update becoming available while you are using the app shows **Update ready. Refresh to apply.** Other open tabs keep their drafts when one tab updates. Ordinary browser refresh still discards unsaved form input. The explicit sync-recovery update action remains available for protocol mismatches.
+
+For the first rollout, an installed copy running the older prompt-based version may need its existing **Reload and update** action once to receive this behavior. Subsequent refreshes use the automatic startup flow. Publish a matching frontend/backend; browser tests do not replace hosted or physical-device verification.
+
 ## Current verification and setup status
 
 The app includes video curricula, video search directly in Learn, a curated twenty-minute daily Zumba starter, cited answers from reviewed transcripts, and optional personal Drive video upload. See [the latest UI verification record](IMPLEMENTATION_PLAN.md#course-formats-and-creation-recovery--21-december-2026) for results and deployment limitations. The preceding routing correction passed build, lint, Worker/Vercel checks and 35 targeted API, learning and sync tests; the startup correction passed the full 170-test suite and 15 browser checks.
@@ -164,7 +172,7 @@ Open http://localhost:4173. Visit once online before testing offline. Installati
 - Opt-in automatic activity by observed screen, with pause/exclusions and no timer start. Previously saved focus sessions remain available as historical records; unfinished sessions have pause/resume/finish/cancel recovery controls on Today.
 - Saved YouTube/TikTok links with official embeds, notes, and original-provider links.
 - Reviewed, editable practice plans with resource links, instructions, estimated minutes, completion criteria, and reflections. Saving a plan is atomic; templates are explicitly labeled.
-- Offline progress, backup export/restore, storage persistence request, and safe update prompts.
+- Offline progress, backup export/restore, storage persistence request, and automatic updates on refresh.
 - Today / 7-day / 30-day reports separating focus, visible app activity, optional embedded playback estimates, and reviewed desktop imports.
 - Habit schedules and archived-habit recovery under Today → Manage habit schedules; restoring a habit preserves its reward identity.
 - Reviewed JSON/CSV imports, ActivityWatch AFK filtering, app exclusions and category selection.
