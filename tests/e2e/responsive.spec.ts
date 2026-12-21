@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 async function openTab(page: Page, name: string) {
   await page.getByRole('button', { name, exact: true }).filter({ visible: true }).first().click();
+  await expect(page.locator('.page-enter h1')).toHaveText(name === 'Today' ? 'Hey, Ada. Good to see you.' : name);
 }
 async function start(page: Page) {
   await page.goto('/');
@@ -32,13 +33,14 @@ test('all tabs fit phone, tablet and desktop widths with reachable dialogs', asy
     await page.setViewportSize({ width, height: 850 });
     for (const name of ['Today', 'Learn', 'Progress', 'Settings']) {
       await openTab(page, name); await fits(page);
+      if (width === 390 || width === 1440) await page.screenshot({ fullPage: true, path: `test-results/layout-${name.toLowerCase()}-${width}-${test.info().project.name}.png` });
     }
     await openTab(page, 'Today');
     if (width === 390 || width === 768 || width === 1440) await page.screenshot({ fullPage: true, path: `test-results/responsive-${width}-${test.info().project.name}.png` });
     await page.getByRole('button', { name: 'Assistant', exact: true }).click();
     await expect(page.getByRole('dialog')).toBeVisible(); await fits(page);
     await page.getByRole('button', { name: 'Close dialog' }).click();
-    const install = page.getByRole('button', { name: 'Keep your world close' });
+    const install = page.getByRole('button', { name: 'Install app' });
     await install.click();
     await expect(page.getByRole('dialog', { name: 'Install on this device' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'On a phone or tablet' })).toBeVisible();
@@ -73,4 +75,35 @@ test('appearance choice persists and enlarged text remains usable on a small pho
   await page.getByRole('button', { name: 'Close dialog' }).click();
   await page.evaluate(() => { document.documentElement.style.fontSize = ''; window.scrollTo(0, 0); });
   await page.screenshot({ fullPage: true, path: `test-results/responsive-dark-${test.info().project.name}.png` });
+});
+
+test('settings search preserves drafts and icon actions stay reachable', async ({ page }) => {
+  await start(page);
+  await openTab(page, 'Settings');
+  await page.getByText('Your profile', { exact: true }).click();
+  await page.getByLabel('Your name', { exact: true }).fill('Unsubmitted name');
+  await page.getByLabel('Find a setting').fill('backup');
+  await expect(page.locator('.settings-section:visible')).toHaveCount(1);
+  await expect(page.locator('.settings-section:visible')).toContainText('Your data stays yours');
+  await page.getByLabel('Find a setting').fill('no such setting');
+  await expect(page.getByText('No settings match.', { exact: false })).toBeVisible();
+  await page.getByRole('button', { name: 'Clear search' }).click();
+  await expect(page.getByLabel('Find a setting')).toBeFocused();
+  await expect(page.getByLabel('Your name', { exact: true })).toHaveValue('Unsubmitted name');
+  await page.getByLabel('Find a setting').fill('dark');
+  await expect(page.locator('.settings-section:visible')).toHaveCount(1);
+  await expect(page.locator('.settings-section:visible')).toContainText('Comfort and privacy');
+  await page.getByRole('button', { name: 'Clear search' }).click();
+  await page.screenshot({ path: `test-results/compact-settings-${test.info().project.name}.png`, fullPage: true });
+  await openTab(page, 'Learn');
+  await expect(page.getByRole('button', { name: 'Search videos', exact: true })).toBeVisible();
+  await page.screenshot({ path: `test-results/compact-learn-${test.info().project.name}.png`, fullPage: true });
+  await page.getByRole('button', { name: /^Library / }).click();
+  await expect(page.getByRole('button', { name: 'Save a resource', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Save a video file to Google Drive', exact: true })).toBeVisible();
+  await page.getByLabel('Search your library').fill('not saved');
+  await expect(page.getByText('Nothing matches just yet.')).toBeVisible();
+  await page.getByRole('button', { name: 'Clear search' }).click();
+  await expect(page.getByText('A shelf for your curiosity.')).toBeVisible();
+  await fits(page);
 });

@@ -53,7 +53,6 @@
 @media (max-width: 600px) {
   .video-search-form button { padding-inline: 16px; }
   .learn-page > .view-switch button { padding-inline: 10px; gap: 4px; }
-  .learn-page > .view-switch button svg { display: none; }
 }
 
 .learn-page > .view-switch { margin-bottom: 1rem; }

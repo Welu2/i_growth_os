@@ -1,5 +1,6 @@
+import { SearchField } from '../components/SearchField';
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, BookOpen, Check, Play } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BookOpen, Check, Play, Plus } from 'lucide-react';
 import type { GrowthController } from '../app/useGrowth';
 import type { SavedCurriculum } from '../domain/videoLearning';
 import { VideoPlayer } from '../components/VideoPlayer';
@@ -17,14 +18,18 @@ function courseSteps(course: SavedCurriculum): Step[] {
 }
 export function Courses({ app, activeId, onOpen, onCreate }: { app: GrowthController; activeId?: string; onOpen: (id?: string) => void; onCreate: () => void }) {
   const [showArchived, setShowArchived] = useState(false);
+  const [query, setQuery] = useState('');
+  const matches = (title: string) => title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase());
   const research = app.state!.researchCourses.find((c) => c.id === activeId);
   if (research) return <ResearchClassroom key={`${app.owner}:${research.id}`} app={app} course={research} onBack={() => onOpen(undefined)} />;
   const course = app.state!.curricula.find((item) => item.id === activeId);
   if (course) return <CourseRoom key={`${app.owner}:${course.id}`} app={app} course={course} onBack={() => onOpen(undefined)} />;
-  const courses = app.state!.curricula.filter((item) => showArchived || !item.archived);
-  return <section className="courses" aria-label="My courses"><div className="section-heading"><div><h2>My courses</h2><p>Your lessons, videos and practice, together.</p></div><button className="primary-button" onClick={onCreate}>Create a course</button></div>
-    {!courses.length && !app.state!.researchCourses.some((c) => showArchived || !c.archived) && <p className="callout">Choose Create a course and tell AI what you want to learn. No video selection required.</p>}
-    <div className="course-grid">{app.state!.researchCourses.filter((c) => showArchived || !c.archived).map((c) => {
+  const courses = app.state!.curricula.filter((item) => (showArchived || !item.archived) && matches(item.title));
+  const researchCourses = app.state!.researchCourses.filter((item) => (showArchived || !item.archived) && matches(item.title));
+  return <section className="courses" aria-label="My courses"><div className="section-heading"><div><h2>My courses</h2></div><button className="primary-button" onClick={onCreate}><Plus size={18} aria-hidden="true" /> Create a course</button></div>
+    {(app.state!.curricula.length + app.state!.researchCourses.length > 0) && <div className="course-search"><SearchField label="Search your courses" value={query} onChange={setQuery} placeholder="Find a course…" /></div>}
+    {!courses.length && !researchCourses.length && <p className="callout" role="status">{query ? 'No courses match. Try another topic or clear your search.' : 'Create a course on any topic, with text, videos, or both.'}</p>}
+    <div className="course-grid">{researchCourses.map((c) => {
       const lessons = c.modules.flatMap((m) => m.lessons), completed = lessons.filter((l) => app.state!.exercises.some((e) => e.id === l.id && e.completed)).length;
       return <article className="course-card" key={c.id}><span className="eyebrow">{c.archived ? 'Archived course' : 'AI learning course'}</span><h3>{c.title}</h3><p>{c.modules.length} modules · {lessons.length} lessons · {c.options.minutes} min a day</p><progress aria-label={`${c.title} progress`} max={lessons.length} value={completed} /><p>{completed} practiced{c.options.formats.includes('text') && ` · ${lessons.filter((l) => l.material).length} ready to read`}{c.options.formats.includes('video') && ` · ${lessons.filter((l) => l.videoResourceId).length} videos`}</p><button className="secondary-button" onClick={() => onOpen(c.id)}>{completed ? 'Continue course' : 'Start course'} <ArrowRight size={17} /></button></article>;
     })}{courses.map((item) => {

@@ -13,7 +13,7 @@ export function Progress({ app, initialView = 'journey' }: { app: GrowthControll
   const [busy, setBusy] = useState(false);
   const finished = state.sessions.filter((s) => s.endedAt && !s.cancelled);
   const observedMinutes = Object.values(state.visibleMinutes).reduce((sum, minutes) => sum + minutes, 0);
-  return <div className="progress-page"><div className="page-intro"><div><span className="eyebrow">Look what’s growing</span><h1>Small steps.<br /><span className="muted-heading">A story of your own.</span></h1></div><div className="progress-total"><Sparkles size={22} /><strong>{totalXp(state)}</strong><span>XP earned</span></div></div>
+  return <div className="progress-page"><div className="page-intro"><div><h1>Progress</h1><p>See how far you’ve grown.</p></div><div className="progress-total"><Sparkles size={22} /><strong>{totalXp(state)}</strong><span>XP earned</span></div></div>
     <div className="view-switch" aria-label="Progress views">{([{ id: 'journey', label: 'Journey', icon: Sprout }, { id: 'home', label: 'Your home', icon: House }, { id: 'activity', label: 'Activity', icon: ChartNoAxesCombined }] as const).map((item) => <button key={item.id} aria-pressed={view === item.id} onClick={() => setView(item.id)}><item.icon size={18} />{item.label}</button>)}</div>
     {view === 'journey' && <>
     <WeeklyReflection state={state} pending={app.owner !== 'guest' && app.pending.length > 0} />

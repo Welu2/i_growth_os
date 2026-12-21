@@ -5,6 +5,12 @@ Build a useful personal growth PWA with an animated companion, virtual game curr
 Status: local implementation delivered; connected-service rollout and the full release gate remain open. Product decisions include the October 15, 2026 clarification below. `AGENTS.md` governs implementation work.
 
 
+## Compact tab layouts and search — 21 December 2026
+
+Plan: simplify page headers and shared controls; replace the oversized promotional footer with install/sync utilities; give Videos, Courses, Library and Settings their own compact search; use familiar icons for secondary actions with accessible names; make topic suggestions run discovery immediately. Keep course creation optional, readable learning content, explicit AI consent and in-app playback. Verify the production preview at phone/tablet/desktop widths, enlarged text and both themes, plus search, saved-course, settings and offline journeys before committing. Status: implemented and locally verified.
+
+Validation: build and lint pass; 24 production-preview browser journeys pass across desktop Chromium, Android layout and iPhone WebKit. Coverage includes immediate topic searches, clear-button focus, pagination, optional plans, saved-course filtering, in-app video playback, course validation, retained Settings drafts, offline progress and rewards. The initial checks found ambiguous clear-button labels and an older mobile rule hiding tab icons; both are corrected. Responsive checks now await each lazy-loaded page before measuring it. Phone and desktop screenshots were reviewed. The existing bundle-size warning remains. Provider responses are fixtures; no live provider, production account, push or deployment changes were made.
+
 ## Sync upgrade recovery — 21 December 2026
 
 The reported sync 426 comes from a stale app bundle: the public API reports protocol 9 and the currently served frontend contains protocol 9, while the reported JavaScript filename differs. Preserve the protocol gate and all pending data. Add typed mismatch handling, pause automatic sync retries while incompatible, and show a prominent recovery panel even before account progress opens. Its explicit update action checks/activates the app service worker and reloads without clearing IndexedDB, authentication or caches. Distinguish an older backend from a stale app when the API reports its required protocol; keep manual retry available. Test rejected sync without acknowledgement, upgrade recovery, absent/failed service workers and pending-change retention. Status: implemented and locally verified.

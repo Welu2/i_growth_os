@@ -142,6 +142,13 @@ test('Learn starts with search, loads more videos and keeps curriculum optional'
   await expect(area.locator('.learning-video-card')).toHaveCount(13);
   await expect(area.getByRole('heading', { name: 'Selected sources' })).toHaveCount(0);
   expect(generations).toBe(0);
+  await area.getByRole('button', { name: 'Clear search' }).click();
+  await expect(area.getByLabel('What do you want to learn?')).toBeFocused();
+  await expect(area.locator('.learning-video-card')).toHaveCount(0);
+  await area.getByRole('button', { name: /Move with Zumba/ }).click();
+  await expect(area.locator('.learning-video-card')).toHaveCount(12);
+  await expect(area.getByLabel('What do you want to learn?')).toHaveValue('20 minute Zumba workout');
+  expect(searches).toBe(3); expect(generations).toBe(0);
   await page.setViewportSize({ width: 390, height: 850 });
   await area.getByLabel('What do you want to learn?').scrollIntoViewIfNeeded();
   await page.screenshot({ path: `test-results/search-first-${test.info().project.name}.png` });
@@ -285,6 +292,14 @@ test('one course contains in-app video and text lessons, resumes practice and ke
   const other = { ...plan, id: crypto.randomUUID(), title: 'Another course', lessons: plan.lessons.map((lesson) => ({ ...lesson, id: crypto.randomUUID() })) };
   await page.route('https://www.youtube-nocookie.com/**', (route) => route.fulfill({ contentType: 'text/html', body: '<p>Video fixture inside course</p>' }));
   await accountFixture(page, [course, other]); await practice(page);
+  await expect(page.locator('.course-card')).toHaveCount(2);
+  await page.getByLabel('Search your courses').fill('no matching course');
+  await expect(page.getByText('No courses match. Try another topic or clear your search.')).toBeVisible();
+  await page.getByLabel('Search your courses').fill('another');
+  await expect(page.locator('.course-card')).toHaveCount(1);
+  await expect(page.locator('.course-card')).toContainText('Another course');
+  await page.getByRole('button', { name: 'Clear search' }).click();
+  await expect(page.getByLabel('Search your courses')).toBeFocused();
   await expect(page.locator('.course-card')).toHaveCount(2);
   await expect(page.locator('.practice-task')).toHaveCount(0);
   await page.locator('.course-card').filter({ hasText: course.title }).getByRole('button', { name: 'Start course' }).click();
