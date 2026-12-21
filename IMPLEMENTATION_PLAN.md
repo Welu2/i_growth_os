@@ -5,6 +5,12 @@ Build a useful personal growth PWA with an animated companion, virtual game curr
 Status: local implementation delivered; connected-service rollout and the full release gate remain open. Product decisions include the October 15, 2026 clarification below. `AGENTS.md` governs implementation work.
 
 
+## Course formats and creation recovery — 21 December 2026
+
+Plan: (1) replace the generic creation error with field-specific validation and a valid-only request estimate; (2) persist independent Text and Video choices, requiring at least one; (3) let video-only lessons find and play verified videos without web authoring, text-only lessons research pages without video discovery, and mixed lessons use either path independently; (4) preserve existing courses/progress through a version-9 migration; (5) verify creation, source retrieval failures, all three formats, mobile layout, and idempotent practice rewards before committing. Video-only practice uses an explicitly labelled offline reflection template, never inferred viewing completion. Public-page research remains provider URL Context, not unrestricted scraping or full-web search. Status: implemented and locally verified.
+
+Validation: build, lint, Worker types and compiled Vercel API checks pass; all 194 unit/database/backend tests pass. The 18 research-course browser journeys pass across desktop Chromium, Android layout and iPhone WebKit, including all three formats, 90-day generation, invalid-field focus, cancellation, offline saved reading and progress. Nine final regression checks also pass (three repeat text-only with failed-sync recovery plus six existing video-plan creation/retry journeys). Provider responses are fixtures. The initial iPhone run could not launch because a test-machine library was missing; after extracting the required libraries under /tmp, all iPhone checks passed. The narrow enlarged-text screenshot was reviewed. The existing large-bundle warning remains. No new live provider or production-account verification, push or deployment was performed; publish matching version-9 frontend/backend and reload the PWA before phone testing.
+
 ## Topic-to-course learning — 20 December 2026
 
 The user requested a plan followed by implementation of an AI course creator, with substantive teaching material researched from the web rather than video titles/descriptions alone. [COURSE_IMPLEMENTATION_PLAN.md](COURSE_IMPLEMENTATION_PLAN.md) was recorded first and tracks scope and verification.

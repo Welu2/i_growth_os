@@ -22,3 +22,15 @@
 .research-practice { border-top: 1px solid var(--line); padding-top: 20px; }
 .course-content > h3, .research-builder h3 { scroll-margin-top: 90px; }
 @media (max-width: 600px) { .research-builder .two-column { grid-template-columns: 1fr; } .lesson-quiz { padding: 12px; } }
+
+.course-formats legend { font-weight: 700; }
+.course-format-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.course-format-options label { display: flex; flex-direction: row; align-items: center; gap: 12px; padding: 16px; min-height: 64px; border: 1px solid var(--line); border-radius: 18px; cursor: pointer; }
+.course-format-options label:has(input:checked) { border-color: var(--accent); background: var(--panel); }
+.course-format-options input { width: 24px; height: 24px; flex: 0 0 auto; accent-color: var(--accent); }
+.course-format-options small { display: block; margin-top: 4px; font-size: .85rem; font-weight: 400; }
+.research-builder [aria-invalid="true"] { border-color: #e99e95; }
+.research-builder .field-error { font-size: .9rem; color: var(--danger, #e99e95); }
+@media (max-width: 600px) { .course-format-options { grid-template-columns: 1fr; } }
+
+:root[data-theme='light'] .research-builder .field-error { color: #8c3025; }

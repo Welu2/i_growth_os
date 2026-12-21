@@ -21,7 +21,7 @@ const session = z.object({ id, title, targetMinutes: z.number().int().min(1).max
 const ledger = z.object({ id: z.string().max(200), coins: z.number().int(), xp: z.number().int().nonnegative(), reason: title, at: time });
 export const activitySchema = z.object({ id: z.string().min(1).max(160), device: title, app: title, start: time, end: time, category: z.enum(['focus', 'learning', 'other']), source: z.literal('imported') }).refine((row) => row.end > row.start && row.end - row.start <= 86_400_000, 'Activity intervals must be between zero and 24 hours.');
 export const stateSchema = z.object({
-  schemaVersion: z.literal(8), researchCourses: z.array(researchCourseSchema).max(20), curricula: z.array(savedCurriculumSchema).max(50), profile: profileSchema.nullable(),
+  schemaVersion: z.literal(9), researchCourses: z.array(researchCourseSchema).max(20), curricula: z.array(savedCurriculumSchema).max(50), profile: profileSchema.nullable(),
   story: z.array(z.object({ id: z.enum(['begin', 'rhythm', 'practice', 'focus', 'goal']), version: z.union([z.literal(1), z.literal(2)]), eventId: z.string().max(200), at: time })).max(5),
   playback: z.array(z.object({ id, resourceId: id, start: time, end: time }).refine((r) => r.end > r.start && r.end - r.start <= 60_000)).max(5000),
   activityImportedAt: time.nullable(),
@@ -41,20 +41,21 @@ export type CompanionType = z.infer<typeof companionType>;
 export const persistedStateSchema = z.preprocess((raw) => {
   if (raw && typeof raw === 'object' && 'schemaVersion' in raw && raw.schemaVersion === 1) {
     const prefs = 'preferences' in raw && raw.preferences && typeof raw.preferences === 'object' ? raw.preferences : {};
-    return { ...raw, schemaVersion: 8, researchCourses: [], curricula: [], story: [], playback: [], activityImportedAt: null, activityMinutes: {}, preferences: { ...prefs, fastingPreference: 'unspecified', largeText: false, activityExclusions: ['settings'] } };
+    return { ...raw, schemaVersion: 9, researchCourses: [], curricula: [], story: [], playback: [], activityImportedAt: null, activityMinutes: {}, preferences: { ...prefs, fastingPreference: 'unspecified', largeText: false, activityExclusions: ['settings'] } };
   }
   if (raw && typeof raw === 'object' && 'schemaVersion' in raw && raw.schemaVersion === 2) {
     const prefs = 'preferences' in raw && raw.preferences && typeof raw.preferences === 'object' ? raw.preferences : {};
-    return { ...raw, schemaVersion: 8, researchCourses: [], curricula: [], activityMinutes: {}, preferences: { ...prefs, fastingPreference: 'unspecified', activityExclusions: ['settings'] } };
+    return { ...raw, schemaVersion: 9, researchCourses: [], curricula: [], activityMinutes: {}, preferences: { ...prefs, fastingPreference: 'unspecified', activityExclusions: ['settings'] } };
   }
   if (raw && typeof raw === 'object' && 'schemaVersion' in raw && raw.schemaVersion === 3) {
     const prefs = 'preferences' in raw && raw.preferences && typeof raw.preferences === 'object' ? raw.preferences : {};
-    return { ...raw, schemaVersion: 8, researchCourses: [], curricula: [], preferences: { ...prefs, fastingPreference: 'unspecified' } };
+    return { ...raw, schemaVersion: 9, researchCourses: [], curricula: [], preferences: { ...prefs, fastingPreference: 'unspecified' } };
   }
-  if (raw && typeof raw === 'object' && 'schemaVersion' in raw && raw.schemaVersion === 4) return { ...raw, schemaVersion: 8, researchCourses: [], curricula: [] };
-  if (raw && typeof raw === 'object' && 'schemaVersion' in raw && raw.schemaVersion === 5) return { ...raw, schemaVersion: 8, researchCourses: [], curricula: [] };
-  if (raw && typeof raw === 'object' && 'schemaVersion' in raw && raw.schemaVersion === 6) return { ...raw, schemaVersion: 8, researchCourses: [] };
-  if (raw && typeof raw === 'object' && 'schemaVersion' in raw && raw.schemaVersion === 7) return { ...raw, schemaVersion: 8, researchCourses: [] };
+  if (raw && typeof raw === 'object' && 'schemaVersion' in raw && raw.schemaVersion === 4) return { ...raw, schemaVersion: 9, researchCourses: [], curricula: [] };
+  if (raw && typeof raw === 'object' && 'schemaVersion' in raw && raw.schemaVersion === 5) return { ...raw, schemaVersion: 9, researchCourses: [], curricula: [] };
+  if (raw && typeof raw === 'object' && 'schemaVersion' in raw && raw.schemaVersion === 6) return { ...raw, schemaVersion: 9, researchCourses: [] };
+  if (raw && typeof raw === 'object' && 'schemaVersion' in raw && raw.schemaVersion === 7) return { ...raw, schemaVersion: 9, researchCourses: [] };
+  if (raw && typeof raw === 'object' && 'schemaVersion' in raw && raw.schemaVersion === 8) return { ...raw, schemaVersion: 9 };
   return raw;
 }, stateSchema).transform(reconcileStory);
 export const commandSchema = z.object({
@@ -108,7 +109,7 @@ export const assistantRequest = z.object({ topic: z.string().trim().min(3).max(5
 export type AssistantRequest = z.infer<typeof assistantRequest>;
 
 export function initialState(): GrowthState {
-  return { schemaVersion: 8, researchCourses: [], curricula: [], activityMinutes: {}, story: [], playback: [], activityImportedAt: null, profile: null, habits: [], goals: [], exercises: [], resources: [], sessions: [], ledger: [], inventory: [], equipped: null, completions: [], applied: [], activity: [], visibleMinutes: {}, preferences: { activityExclusions: ['settings'], tracking: false, reducedMotion: false, largeText: false, lifestyle: false, fastingPreference: 'unspecified', theme: 'dark' }, meals: [] };
+  return { schemaVersion: 9, researchCourses: [], curricula: [], activityMinutes: {}, story: [], playback: [], activityImportedAt: null, profile: null, habits: [], goals: [], exercises: [], resources: [], sessions: [], ledger: [], inventory: [], equipped: null, completions: [], applied: [], activity: [], visibleMinutes: {}, preferences: { activityExclusions: ['settings'], tracking: false, reducedMotion: false, largeText: false, lifestyle: false, fastingPreference: 'unspecified', theme: 'dark' }, meals: [] };
 }
 
 export const SHOP = [
@@ -196,6 +197,7 @@ export function applyCommand(previous: GrowthState, raw: Command): GrowthState {
     case 'course.material': {
       const course = requireRecord(s.researchCourses.find((c) => c.id === a.courseId));
       const lesson = requireRecord(course.modules.flatMap((m) => m.lessons).find((l) => l.id === a.lessonId));
+      if (course.archived || !course.options.formats.includes('text')) throw new Error('This course does not accept written lessons.');
       if (lesson.material) break; // First reviewed material wins; retries preserve practice and rewards.
       if (a.material.practice.minutes >= course.options.minutes) throw new Error('Leave time for reading within the daily budget.');
       if (s.exercises.some((e) => e.id === lesson.id)) throw new Error('This lesson identity already has a practice task.');
@@ -206,12 +208,17 @@ export function applyCommand(previous: GrowthState, raw: Command): GrowthState {
     case 'course.video': {
       const course = requireRecord(s.researchCourses.find((c) => c.id === a.courseId));
       const lesson = requireRecord(course.modules.flatMap((m) => m.lessons).find((l) => l.id === a.lessonId));
+      if (course.archived || !course.options.formats.includes('video')) throw new Error('This course does not accept videos.');
       const video = parseVideo(a.resource.url);
       const sameId = s.resources.find((r) => r.id === a.resource.id);
       if (sameId && (sameId.deleted || parseVideo(sameId.url).embed !== video.embed)) throw new Error('This video identity changed. Search again.');
       const existing = sameId ?? s.resources.find((r) => !r.deleted && parseVideo(r.url).embed === video.embed);
       if (!existing) s.resources.push({ ...a.resource, url: video.url, notes: '', revision: 0, deleted: false, collection: course.title.slice(0, 80) });
       lesson.videoResourceId = existing?.id ?? a.resource.id;
+      // Video selection earns nothing. Only the explicit independent-practice action earns rewards.
+      if (!course.options.formats.includes('text') && !s.exercises.some((e) => e.id === lesson.id)) {
+        s.exercises.push({ id: lesson.id, title: lesson.title, completed: false, details: { resourceId: lesson.videoResourceId, objective: lesson.objective, instructions: 'Pause the video and try one idea yourself. Record what you tried and what you would change next time.', minutes: Math.min(5, Math.floor(course.options.minutes / 2)), criteria: 'Try one idea independently and describe what you learned.', basis: 'topic', source: 'Offline template', reflection: '' } });
+      }
       break;
     }
     case 'course.sources': {

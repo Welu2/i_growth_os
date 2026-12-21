@@ -5,8 +5,8 @@ import { course, material, options, outline } from './fixtures/research-course';
 const user = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const env: Env = { SUPABASE_URL: 'https://fixture.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'sb_secret_fixture', GEMINI_API_KEY: 'fixture', GEMINI_MODEL: 'fixture', ALLOWED_ORIGIN: 'https://growth.example' };
 const req = (path: string, body: unknown, token = 'Bearer fixture') => new Request(`https://api.example/learning/${path}`, { method: 'POST', headers: { Authorization: token, Origin: env.ALLOWED_ORIGIN, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-function fixture({ owned = true, accessible = true, quota = true, invalid = false, providerStatus = 200 } = {}) {
-  const c = course();
+function fixture({ owned = true, accessible = true, quota = true, invalid = false, providerStatus = 200, formats = options.formats } = {}) {
+  const c = course(); c.options.formats = formats;
   const state = applyCommand(initialState(), { id: crypto.randomUUID(), at: Date.now(), action: { type: 'course.save', course: c } });
   state.resources.push({ id: crypto.randomUUID(), title: 'Private resource', url: 'https://www.youtube.com/watch?v=uiHImRyj8F4', notes: 'PRIVATE DO NOT SEND', revision: 0, deleted: false, collection: '' });
   const fetcher = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
@@ -89,4 +89,15 @@ it('keeps research transient when the writing step exceeds the daily quota', asy
   expect((await worker.fetch(req('material', f.input), env)).status).toBe(429);
   expect(f.fetcher.mock.calls.filter(([u]) => String(u).includes('generativelanguage'))).toHaveLength(1);
   expect(f.fetcher.mock.calls.some(([u]) => String(u).includes('commit_growth_document'))).toBe(false);
+});
+
+it('passes selected formats to planning and rejects web authoring for video-only courses before any AI call', async () => {
+  const f = fixture({ formats: ['video'] });
+  expect((await worker.fetch(req('course', { options: { ...options, formats: ['video'] } }), env)).status).toBe(200);
+  const providerCalls = f.fetcher.mock.calls.filter(([u]) => String(u).includes('generativelanguage'));
+  const context = JSON.parse(JSON.parse(String(providerCalls[0][1]?.body)).contents[0].parts[0].text);
+  expect(context.options.formats).toEqual(['video']);
+  expect((await worker.fetch(req('material', f.input), env)).status).toBe(400);
+  expect((await worker.fetch(req('course', { options: { ...options, formats: [] } }), env)).status).toBe(400);
+  expect(f.fetcher.mock.calls.filter(([u]) => String(u).includes('generativelanguage'))).toHaveLength(1);
 });

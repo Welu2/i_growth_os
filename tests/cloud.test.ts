@@ -50,7 +50,7 @@ describe('account sync boundaries', () => {
   });
   it('does not recreate a cleared account when a sync response arrives late', async () => {
     const c = command(); await execute('user-a', c);
-    vi.stubGlobal('fetch', vi.fn(async () => { await clearOwner('user-a'); return Response.json({ protocol: 8, state: initialState(), revision: 1, accepted: [c.id], rejected: [] }); }));
+    vi.stubGlobal('fetch', vi.fn(async () => { await clearOwner('user-a'); return Response.json({ protocol: 9, state: initialState(), revision: 1, accepted: [c.id], rejected: [] }); }));
     await cloud.syncAccount('user-a');
     expect(await db.documents.get('user-a')).toBeUndefined(); expect(await db.outbox.count()).toBe(0);
   });

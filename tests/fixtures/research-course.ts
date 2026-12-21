@@ -1,5 +1,5 @@
-import { prepareResearchCourse, materialSchema } from '../../src/domain/researchCourse';
-export const options = { topic: 'Learn chess', minutes: 30, days: 2, level: 'beginner' as const, language: 'English' };
+import { prepareResearchCourse, materialSchema, type CourseOptions } from '../../src/domain/researchCourse';
+export const options: CourseOptions = { topic: 'Learn chess', minutes: 30, days: 2, level: 'beginner' as const, language: 'English', formats: ['text', 'video'] };
 export const outline = { title: 'Chess from the beginning', modules: [{ title: 'Meet the pieces', readingUrls: ['https://handbook.fide.com/chapter/E012023'], lessons: [{ title: 'Moving the knight', objective: 'Recognize a knight move' }, { title: 'Finding a fork', objective: 'Find two targets in one move' }] }] };
 export const course = () => prepareResearchCourse(outline, options, 'fixture');
 export const material = () => materialSchema.parse({

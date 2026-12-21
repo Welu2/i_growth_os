@@ -29,7 +29,7 @@ try {
       };
       const health = await handler.fetch(new Request('https://growth.example/api/health'));
       assert.equal(health.status, 200);
-      assert.equal((await health.json()).protocol, 8);
+      assert.equal((await health.json()).protocol, 9);
       for (const [origin, token, status] of [
         ['https://growth.example', '', 401],
         ['https://foreign.example', 'Bearer fixture', 403],
@@ -37,11 +37,11 @@ try {
       ]) {
         const response = await handler.fetch(new Request('https://growth.example/api/sync', {
           method: 'POST', headers: { Origin: origin, Authorization: token, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ protocol: 8, commands: [] }),
+          body: JSON.stringify({ protocol: 9, commands: [] }),
         }));
         assert.equal(response.status, status);
         const body = await response.json();
-        if (status === 200) { assert.equal(body.protocol, 8); assert.deepEqual(body.accepted, []); }
+        if (status === 200) { assert.equal(body.protocol, 9); assert.deepEqual(body.accepted, []); }
       }
       for (const path of ['learning/discover', 'learning/plan', 'learning/ask', 'learning/course', 'learning/material', 'youtube/search']) {
         // Import each actual file-based deployment entry, not just the shared handler.

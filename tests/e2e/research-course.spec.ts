@@ -14,16 +14,18 @@ async function accountFixture(page: Page, courses: ReturnType<typeof zumbaStarte
   await page.addInitScript(({ key, session }) => { if (!sessionStorage.getItem('fixture-session-installed')) { localStorage.setItem(key, JSON.stringify(session)); sessionStorage.setItem('fixture-session-installed', 'yes'); } }, { key, session: { access_token: token, refresh_token: 'fixture-refresh', token_type: 'bearer', expires_in: 3600, expires_at: expiry, user } });
   let state = applyCommand(initialState(), { id: crypto.randomUUID(), at: Date.now(), action: { type: 'onboard', profile: { name: 'Ada', companionName: 'Babu', companionType: 'panda', timezone: 'UTC' }, goal: 'Learn chess', habit: 'Review a move' } });
   for (const curriculum of courses) state = applyCommand(state, { id: crypto.randomUUID(), at: Date.now(), action: { type: 'curriculum.save', curriculum } });
-  let revision = 1;
+  let revision = 1, syncUnavailable = false;
   await page.route('**/auth/v1/**', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(user) }));
   await page.route('**/sync', (route) => {
+    if (syncUnavailable) return route.fulfill({ status: 503, json: { error: 'Sync temporarily unavailable. Please retry.' } });
     const { commands } = route.request().postDataJSON() as { commands: Command[] };
     for (const command of commands) state = applyCommand(state, command);
-    return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ protocol: 8, state, revision: revision++, accepted: commands.map((command) => command.id), rejected: [] }) });
+    return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ protocol: 9, state, revision: revision++, accepted: commands.map((command) => command.id), rejected: [] }) });
   });
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Hey, Ada. Good to see you.' })).toBeVisible();
   await tab(page, 'Learn');
+  return { setSyncUnavailable: (value: boolean) => { syncUnavailable = value; } };
 }
 
 test('topic creates a 90-day course without video selection, then researched teaching saves offline', async ({ page, context }) => {
@@ -109,4 +111,94 @@ test('cancelled outline retains topic and cannot overwrite a new course request'
   await page.getByRole('button', { name: 'Create course outline' }).click();
   await expect(page.getByRole('heading', { name: 'Review your course outline' })).toBeVisible();
   await expect(page.getByRole('button', { name: '0 Growth Coins. Open progress.' })).toBeVisible();
+});
+
+for (const formats of [['video'], ['text'], ['text', 'video']]) {
+  test(`course formats ${formats.join('+')} control research and in-app video independently`, async ({ page, context }) => {
+    test.skip(!configured, 'Public configuration needed for simulated account.');
+    let researches = 0, searches = 0;
+    await page.route('**/learning/course', (route) => {
+      expect(route.request().postDataJSON().options.formats).toEqual(formats);
+      return route.fulfill({ json: { outline: { ...outline, modules: outline.modules.map((m) => ({ ...m, readingUrls: formats.includes('text') ? m.readingUrls : [] })) }, model: 'fixture', part: 0, totalParts: 1 } });
+    });
+    await page.route('**/learning/material', (route) => { researches++; return route.fulfill({ json: { material: material() } }); });
+    await page.route('**/learning/discover', (route) => { searches++; return route.fulfill({ json: { evidence: zumbaStarter().evidence } }); });
+    await page.route('https://www.youtube-nocookie.com/embed/**', (route) => route.fulfill({ contentType: 'text/html', body: '<html><body>Video player fixture</body></html>' }));
+    await page.route('https://www.youtube.com/iframe_api', (route) => route.fulfill({ contentType: 'text/javascript', body: 'window.YT={Player:class {destroy(){}}};window.onYouTubeIframeAPIReady();' }));
+    const account = await accountFixture(page); await page.getByRole('button', { name: /^Courses / }).click();
+    await page.getByRole('button', { name: 'Create a course', exact: true }).click();
+    await page.getByLabel('Learning topic', { exact: true }).fill('Learn chess');
+    await page.getByLabel('Course days', { exact: true }).fill('2');
+    if (!formats.includes('text')) await page.getByRole('checkbox', { name: /^Text/ }).uncheck();
+    if (!formats.includes('video')) await page.getByRole('checkbox', { name: /^Video/ }).uncheck();
+    await page.getByLabel('Use my topic and pace with AI').check();
+    await page.getByRole('button', { name: 'Create course outline' }).click();
+    await page.getByRole('button', { name: 'Save course outline' }).click();
+    await page.getByRole('button', { name: 'Open course', exact: true }).click();
+    const room = page.getByRole('region', { name: 'Research course classroom' });
+    if (formats.includes('video')) {
+      if (formats.includes('text')) await room.getByText('Add an optional video', { exact: true }).click();
+      await room.getByRole('button', { name: 'Find lesson videos' }).click();
+      await room.getByRole('button', { name: 'Use this video' }).first().click();
+      await expect(room.locator('iframe')).toHaveCount(1); expect(context.pages()).toHaveLength(1);
+      expect(researches).toBe(0);
+    } else await expect(room.getByRole('button', { name: 'Find lesson videos' })).toHaveCount(0);
+    if (formats.includes('text')) {
+      await room.getByLabel('Use this lesson topic for AI and web research').check();
+      if (!formats.includes('video')) {
+        account.setSyncUnavailable(true);
+        await room.getByRole('button', { name: 'Write this lesson' }).click();
+        await expect(room.getByRole('alert')).toContainText('Sync temporarily unavailable');
+        expect(researches).toBe(0); account.setSyncUnavailable(false);
+      }
+      await room.getByRole('button', { name: 'Write this lesson' }).click();
+      await room.getByRole('button', { name: 'Save lesson', exact: true }).click();
+      await expect(room.getByRole('heading', { name: 'From d4 to f5' })).toBeVisible();
+    } else {
+      await expect(room.getByRole('button', { name: 'Write this lesson' })).toHaveCount(0);
+      await expect(room.getByText(/Offline practice template/)).toBeVisible();
+    }
+    await expect(page.getByRole('button', { name: '0 Growth Coins. Open progress.' })).toBeVisible();
+    await room.getByLabel('My practice reflection').fill('I tried the knight move myself.');
+    await room.getByRole('button', { name: 'Save reflection', exact: true }).click();
+    await room.getByRole('button', { name: 'Complete practice Moving the knight', exact: true }).click();
+    await expect(room.getByText('1 of 2 lessons practiced · 30 min a day')).toBeVisible();
+    await page.reload(); await tab(page, 'Learn'); await page.getByRole('button', { name: /^Courses / }).click();
+    await page.getByRole('button', { name: 'Continue course', exact: true }).click();
+    await expect(room.getByRole('heading', { name: 'Finding a fork' })).toBeVisible();
+    await expect(room.getByRole('button', { name: 'Write this lesson' })).toHaveCount(formats.includes('text') ? 1 : 0);
+    if (!formats.includes('video')) await expect(room.getByText('Add an optional video', { exact: true })).toHaveCount(0);
+    expect(researches).toBe(formats.includes('text') ? 1 : 0); expect(searches).toBe(formats.includes('video') ? 1 : 0);
+  });
+}
+
+test('creation explains and focuses invalid fields, empty format and missing consent before AI', async ({ page }) => {
+  test.skip(!configured, 'Public configuration needed for simulated account.');
+  let calls = 0;
+  await page.route('**/learning/course', (route) => { calls++; return route.fulfill({ json: { outline, model: 'fixture', part: 0, totalParts: 1 } }); });
+  await accountFixture(page); await page.getByRole('button', { name: /^Courses / }).click();
+  await page.getByRole('button', { name: 'Create a course', exact: true }).click();
+  const topic = page.getByLabel('Learning topic', { exact: true }), days = page.getByLabel('Course days', { exact: true });
+  await topic.fill('ab');
+  await page.getByRole('button', { name: 'Create course outline' }).click();
+  await expect(topic).toBeFocused(); await expect(topic).toHaveAttribute('aria-invalid', 'true');
+  await topic.fill('Learn chess'); await days.fill('100');
+  await page.getByRole('button', { name: 'Create course outline' }).click();
+  await expect(days).toBeFocused(); await expect(page.getByRole('alert')).toHaveText('Choose 1–90 whole days.');
+  await expect(page.getByText(/7 AI requests/)).toHaveCount(0);
+  await days.fill(''); await expect(days).toHaveValue(''); await days.fill('2');
+  await page.getByRole('checkbox', { name: /^Text/ }).uncheck(); await page.getByRole('checkbox', { name: /^Video/ }).uncheck();
+  await page.getByRole('button', { name: 'Create course outline' }).click();
+  await expect(page.getByRole('alert')).toHaveText('Tick Text, Video, or both.');
+  await page.getByRole('checkbox', { name: /^Text/ }).check();
+  await page.getByRole('button', { name: 'Create course outline' }).click();
+  await expect(page.getByLabel('Use my topic and pace with AI')).toBeFocused();
+  await expect(page.getByRole('alert')).toContainText('Tick “Use my topic'); expect(calls).toBe(0);
+  await page.setViewportSize({ width: 320, height: 850 }); await page.evaluate(() => { document.documentElement.style.fontSize = '24px'; });
+  const builder = page.getByRole('region', { name: 'Create a course' });
+  expect(await builder.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.screenshot({ path: `test-results/course-formats-${test.info().project.name}.png`, fullPage: true });
+  await page.getByLabel('Use my topic and pace with AI').check();
+  await page.getByRole('button', { name: 'Create course outline' }).click();
+  await expect(page.getByRole('heading', { name: 'Review your course outline' })).toBeVisible(); expect(calls).toBe(1);
 });

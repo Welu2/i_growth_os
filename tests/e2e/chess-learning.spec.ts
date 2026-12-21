@@ -27,7 +27,7 @@ async function accountFixture(page: Page) {
   await page.route('**/sync', (route) => {
     const { commands } = route.request().postDataJSON() as { commands: Command[] };
     for (const command of commands) state = applyCommand(state, command);
-    return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ protocol: 8, state, revision: revision++, accepted: commands.map((command) => command.id), rejected: [] }) });
+    return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ protocol: 9, state, revision: revision++, accepted: commands.map((command) => command.id), rejected: [] }) });
   });
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Hey, Ada. Good to see you.' })).toBeVisible();
