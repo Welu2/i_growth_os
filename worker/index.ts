@@ -11,7 +11,7 @@ import { discoverLearning, generateLearning, answerLearning } from './learning.j
 
 async function sync(request: Request, env: Env, user: string) {
   const body = await boundedJson(request);
-  if (!body || typeof body !== 'object' || !('protocol' in body) || body.protocol !== 9) throw new HttpError(426, 'Update Growth OS before syncing. Your pending changes are safe.');
+  if (!body || typeof body !== 'object' || !('protocol' in body) || body.protocol !== 9) return json({ error: 'Update Growth OS before syncing. Your pending changes are safe.', requiredProtocol: 9 }, 426);
   const { commands } = z.object({ commands: z.array(commandSchema).max(50) }).parse(body);
   await reserve(env, user, 'sync', 3000, 100000);
   for (let attempt = 0; attempt < 5; attempt++) {

@@ -88,7 +88,7 @@ describe('resource ownership and protocol compatibility', () => {
   it.each([1, 2, 3, 4, 5, 6, 7, 8])('rejects a protocol-%s client without consuming sync quota or mutating state', async (protocol) => {
     const fetcher = mockServices();
     const result = await worker.fetch(request('/sync', { protocol, commands: [] }), env);
-    expect(result.status).toBe(426);
+    expect(result.status).toBe(426); expect(await result.json()).toMatchObject({ requiredProtocol: 9 });
     expect(fetcher.mock.calls.some(([url]) => String(url).includes('commit_growth') || String(url).includes('reserve_growth'))).toBe(false);
   });
   it('rejects missing or other-account resources before any AI request', async () => {

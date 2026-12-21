@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { liveQuery } from 'dexie';
-import { auth, purchaseOnline, syncAccount } from '../services/cloud';
+import { auth, purchaseOnline, syncAccount, SyncProtocolError } from '../services/cloud';
 import { clearOwner, db, execute, getDocument, type Document, type Pending } from '../data/database';
 import { type Action, type Command } from '../domain/model';
 import type { AccountMode } from '../services/accountFeedback';
@@ -25,6 +25,7 @@ export function useGrowth(context: ActivityContext) {
   const [notice, setNotice] = useState('');
   const [online, setOnline] = useState(navigator.onLine);
   const [syncing, setSyncing] = useState(false);
+  const [syncIssue, setSyncIssue] = useState<SyncProtocolError>();
   useEffect(() => {
     const onOnline = () => setOnline(navigator.onLine);
     window.addEventListener('online', onOnline); window.addEventListener('offline', onOnline);
@@ -32,7 +33,7 @@ export function useGrowth(context: ActivityContext) {
       const next = session?.user.id ?? 'guest';
       const previous = activeOwner.current;
       activeOwner.current = next;
-      if (previous !== next) { setAccountScreen(null); setError(''); setNotice(''); setSyncing(false); }
+      if (previous !== next) { setAccountScreen(null); setError(''); setNotice(''); setSyncing(false); setSyncIssue(undefined); }
       setOwner(next); setAuthReady(true);
       if (event === 'PASSWORD_RECOVERY') setRecovery(true);
       if (event === 'SIGNED_OUT' && previous !== 'guest') {
@@ -67,15 +68,15 @@ export function useGrowth(context: ActivityContext) {
   const sync = useCallback(async () => {
     if (owner === 'guest' || !navigator.onLine) return;
     setSyncing(true);
-    try { await syncAccount(owner); if (activeOwner.current === owner) setError(''); } catch (e) { if (activeOwner.current === owner) setError(e instanceof Error ? e.message : 'Sync failed. Changes remain saved on this device.'); }
+    try { await syncAccount(owner); if (activeOwner.current === owner) { setError(''); setSyncIssue(undefined); } } catch (e) { if (activeOwner.current === owner) { if (e instanceof SyncProtocolError) { setSyncIssue(e); setError(''); } else setError(e instanceof Error ? e.message : 'Sync failed. Changes remain saved on this device.'); } }
     finally { if (activeOwner.current === owner) setSyncing(false); }
   }, [owner]);
   useEffect(() => {
-    if (owner === 'guest' || !online) return;
+    if (owner === 'guest' || !online || syncIssue) return;
     const timer = window.setTimeout(() => { void sync(); }, 1000);
     const refresh = window.setInterval(() => { if (documentVisible()) void sync(); }, 60_000);
     return () => { clearTimeout(timer); clearInterval(refresh); };
-  }, [owner, online, pending.length, sync]);
+  }, [owner, online, pending.length, sync, syncIssue]);
   const dispatch = useCallback(async (action: Action, success?: string) => {
     if (activeOwner.current !== owner) return false;
     const command: Command = { id: crypto.randomUUID(), at: Date.now(), action };
@@ -84,10 +85,10 @@ export function useGrowth(context: ActivityContext) {
       else await execute(owner, command);
       if (success && activeOwner.current === owner) setNotice(success);
       return true;
-    } catch (e) { if (activeOwner.current === owner) setError(e instanceof Error ? e.message : 'Could not save this change.'); return false; }
+    } catch (e) { if (activeOwner.current === owner) { if (e instanceof SyncProtocolError) { setSyncIssue(e); setError(''); } else setError(e instanceof Error ? e.message : 'Could not save this change.'); } return false; }
   }, [owner]);
   const activityStatus = useAutomaticActivity(owner, Boolean(document?.owner === owner && document?.state.profile && document?.state.preferences.tracking), accountScreen ? 'settings' : context, document?.state.preferences.activityExclusions ?? [], dispatch);
-  return { accountScreen, openAccount, closeAccount, authReady, guestChosen, chooseGuest, leaveGuest, signOut, recovery, setRecovery, activityStatus, owner, state: document?.owner === owner ? document.state : undefined, lastSynced: document?.owner === owner ? document.lastSynced : undefined, pending: pending.filter((p) => p.owner === owner), error, notice, online, syncing, dispatch, sync, setError, setNotice };
+  return { accountScreen, openAccount, closeAccount, authReady, guestChosen, chooseGuest, leaveGuest, signOut, recovery, setRecovery, activityStatus, owner, state: document?.owner === owner ? document.state : undefined, lastSynced: document?.owner === owner ? document.lastSynced : undefined, pending: pending.filter((p) => p.owner === owner), error, notice, online, syncing, syncIssue, dispatch, sync, setError, setNotice };
 }
 function documentVisible() { return globalThis.document.visibilityState === 'visible'; }
 export type GrowthController = ReturnType<typeof useGrowth>;

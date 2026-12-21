@@ -8,6 +8,18 @@ const key = import.meta.env.VITE_SUPABASE_ANON_KEY;
 export const auth = url && key ? createClient(url, key) : null;
 export const apiUrl = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
 export const cloudConfigured = Boolean(auth && apiUrl);
+export class SyncProtocolError extends Error {
+  readonly serverOlder: boolean;
+  readonly requiredProtocol?: number;
+  constructor(requiredProtocol?: number) {
+    super(requiredProtocol !== undefined && requiredProtocol < 9
+      ? 'The account service is older than this app. Deploy the matching backend before syncing. Your pending changes are safe.'
+      : 'Update Growth OS before syncing. Your pending changes are safe.');
+    this.name = 'SyncProtocolError'; this.requiredProtocol = requiredProtocol;
+    this.serverOlder = requiredProtocol !== undefined && requiredProtocol < 9;
+  }
+}
+const protocolNumber = (value: unknown): number | undefined => typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : undefined;
 /** Refuse signup while the provider would send a confirmation email. */
 export async function signUpWithoutEmail(email: string, password: string) {
   if (!auth) throw new Error('Account services are not configured.');
@@ -36,6 +48,7 @@ export async function api(path: string, body?: unknown, signal?: AbortSignal, me
     const current = await auth.auth.getSession();
     if (current.data.session?.user.id !== expectedOwner) throw new Error('The active account changed. Reopen this feature in its own workspace.');
   }
+  if (path === '/sync' && response.status === 426) throw new SyncProtocolError(protocolNumber(json && typeof json === 'object' && 'requiredProtocol' in json ? json.requiredProtocol : undefined));
   if (!response.ok) {
     const message = json && typeof json === 'object' && 'error' in json && typeof json.error === 'string' ? json.error : undefined;
     throw new Error(message ?? `The account service is unavailable (HTTP ${response.status}). Your saved progress has not been replaced. Please retry shortly.`);
@@ -52,7 +65,10 @@ export function syncAccount(owner: string): Promise<void> {
   const run = async () => {
     const pending = await db.outbox.where('owner').equals(owner).toArray();
     const commands = pending.filter((p) => !p.error).sort((a, b) => a.command.at - b.command.at).slice(0, 50).map((p) => p.command);
-    const result = syncResult.parse(await api('/sync', { protocol: 9, commands }, undefined, undefined, owner));
+    const response = await api('/sync', { protocol: 9, commands }, undefined, undefined, owner);
+    const remoteProtocol = protocolNumber(response && typeof response === 'object' && 'protocol' in response ? response.protocol : undefined);
+    if (remoteProtocol !== undefined && remoteProtocol !== 9) throw new SyncProtocolError(remoteProtocol);
+    const result = syncResult.parse(response);
     // A sign-out can happen during the request. Do not recreate a cleared account cache.
     const { data } = await auth!.auth.getSession();
     if (data.session?.user.id !== owner) return;

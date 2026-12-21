@@ -1,0 +1,5 @@
+.sync-recovery { width: 100%; max-width: 760px; margin: 18px auto; padding: clamp(18px, 3vw, 28px); border: 1px solid var(--accent); border-radius: 22px; background: var(--panel); color: var(--text); text-align: start; overflow-wrap: anywhere; }
+.sync-recovery h2 { font-size: 1.35rem; margin: 0; }
+.sync-recovery p { margin-block: 12px; }
+.sync-recovery .button-row { flex-wrap: wrap; }
+.sync-recovery button { white-space: normal; min-height: 44px; }

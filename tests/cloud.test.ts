@@ -28,6 +28,15 @@ describe('account sync boundaries', () => {
     expect(await db.documents.get('user-a')).toEqual(before);
     expect(await db.outbox.get(c.id)).toBeDefined();
   });
+  it.each([undefined, 10, 8])('keeps queued changes intact on HTTP 426 and reports required protocol %s', async (requiredProtocol) => {
+    const c = command(); await execute('user-a', c); const before = await db.documents.get('user-a');
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ error: 'Update required', requiredProtocol }, { status: 426 })));
+    await expect(cloud.syncAccount('user-a')).rejects.toMatchObject({ name: 'SyncProtocolError', serverOlder: requiredProtocol === 8 });
+    expect(await db.documents.get('user-a')).toEqual(before); expect(await db.outbox.get(c.id)).toBeDefined();
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ protocol: 9, state: before!.state, revision: 1, accepted: [c.id], rejected: [] })));
+    await cloud.syncAccount('user-a'); expect(await db.outbox.get(c.id)).toBeUndefined();
+    expect((await getDocument('user-a')).state.goals).toEqual(before!.state.goals);
+  });
   it('preserves useful JSON service errors', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => Response.json({ error: 'Your session expired. Sign in again.' }, { status: 401 })));
     await expect(cloud.api('/sync', {})).rejects.toThrow('Your session expired');
@@ -64,7 +73,7 @@ describe('account sync boundaries', () => {
   it('rejects obsolete protocol responses without acknowledging pending work', async () => {
     const c = command(); await execute('user-a', c);
     vi.stubGlobal('fetch', vi.fn(async () => Response.json({ protocol: 4, state: initialState(), revision: 1, accepted: [c.id], rejected: [] })));
-    await expect(cloud.syncAccount('user-a')).rejects.toThrow(); expect(await db.outbox.get(c.id)).toBeDefined();
+    await expect(cloud.syncAccount('user-a')).rejects.toMatchObject({ name: 'SyncProtocolError', serverOlder: true, requiredProtocol: 4 }); expect(await db.outbox.get(c.id)).toBeDefined();
   });
   it('checks the owner before queueing a purchase', async () => {
     await getDocument('user-a'); fixture.owner = 'user-b';

@@ -14,6 +14,12 @@ The existing server `GEMINI_API_KEY` and `GEMINI_MODEL` are reused; the model/ac
 
 Deploy the version-9 backend and frontend together. Version-8 and older clients must reload before syncing, preserving their pending changes rather than silently losing new course fields. IndexedDB and account documents migrate old curricula and progress. See [the implementation plan](COURSE_IMPLEMENTATION_PLAN.md) for acceptance checks.
 
+## Recover from “426 Upgrade Required”
+
+This response means the browser app and API use different sync protocols. Sync is rejected before accepting queued commands; keep browser storage and account data intact. Save open form drafts, then use **Update and reload** in the recovery panel (or **Reload and update** in the footer of older versions). If the older app has no visible update action, close all Growth OS tabs and the installed PWA, then reopen online; on desktop try a hard refresh. Avoid signing out or clearing site data while unsynced changes remain.
+
+The recovery panel pauses automatic sync retries, checks/activates the existing service worker and reloads only after the user's explicit action. **Retry sync** checks compatibility again without deleting local data. If the API reports an older protocol than the frontend, the panel explains that the matching backend needs deployment rather than repeatedly reloading. The public health endpoint reports the API protocol; the current frontend and backend must both use version 9. This change adds no storage migration.
+
 ## Current verification and setup status
 
 The app includes video curricula, video search directly in Learn, a curated twenty-minute daily Zumba starter, cited answers from reviewed transcripts, and optional personal Drive video upload. See [the latest UI verification record](IMPLEMENTATION_PLAN.md#course-formats-and-creation-recovery--21-december-2026) for results and deployment limitations. The preceding routing correction passed build, lint, Worker/Vercel checks and 35 targeted API, learning and sync tests; the startup correction passed the full 170-test suite and 15 browser checks.
