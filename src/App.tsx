@@ -58,13 +58,19 @@ export default function App() {
   </>;
   if (app.accountScreen) return <>{syncRecovery}<AccountPage app={app} />{alerts}</>;
   if (app.owner === 'guest' && !app.guestChosen) return <><Welcome app={app} />{alerts}</>;
-  if (!state.profile && app.owner !== 'guest' && !app.lastSynced && cloudConfigured) return <main className="loading">
-    <span className="brand-mark">i</span><p>Opening your account’s saved progress…</p>
-    {syncRecovery}
-    {!app.syncIssue && <button className="secondary-button" onClick={() => void app.sync()}>Retry connection</button>}
-    <button className="subtle-button" onClick={() => void app.signOut()}>Sign out</button>
-    {alerts}
-  </main>;
+  if (!state.profile && app.owner !== 'guest' && !app.lastSynced && cloudConfigured) {
+    const needsRecovery = !app.online || app.syncIssue || app.syncFailure;
+    return <main className="status-screen">
+      {needsRecovery ? <section className="status-page" aria-label="Account connection">
+        <h1>{app.online ? 'Let’s reconnect.' : 'You’re offline.'}</h1>
+        <p>{app.online ? 'Your saved progress is safe.' : 'Connect to open your account.'}</p>
+        {syncRecovery}
+        {!app.syncIssue && <button className="secondary-button" disabled={!app.online || app.syncing} onClick={() => void app.sync()}>Retry connection</button>}
+        <button className="subtle-button" onClick={() => void app.signOut()}>Sign out</button>
+      </section> : <StatusPage kind="loading" message="Opening your home…" />}
+      {alerts}
+    </main>;
+  }
   if (!state.profile) return <>{syncRecovery}<Onboarding app={app} />{alerts}</>;
 
   const readyApp: ReadyGrowthController = { ...app, state };

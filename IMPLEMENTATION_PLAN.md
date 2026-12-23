@@ -5,6 +5,12 @@ Build a useful personal growth PWA with an animated companion, virtual game curr
 Status: local implementation delivered; connected-service rollout and the full release gate remain open. Product decisions include the October 15, 2026 clarification below. `AGENTS.md` governs implementation work.
 
 
+## Account entry and learning deletion — 23 December 2026
+
+Plan: wait for the account's local workspace before its first sync, start that sync immediately, and keep a clear loading scene until saved progress is available. Show retry/sign-out recovery only for an actual sync failure or offline state; never bypass account reconciliation with a fresh profile. Add accessible trash controls with inline confirmation for courses and individual practice tasks. Delete course content and its linked tasks atomically, retaining library resources and earned reward/history entries. Reuse the existing owner-scoped command/outbox pipeline with additive commands and no state-shape migration. Verify delayed sign-in, failed/recovered sync, deletion/replay, account isolation and mobile layouts. Status: implemented and locally verified.
+
+Validation: build, lint, all 218 unit/database/backend tests, Worker types and compiled API checks pass. All 27 targeted production-preview browser journeys pass across desktop Chromium, Android layout and iPhone WebKit, covering delayed entry, failure recovery, protocol upgrades, inline cancel/delete and persistence after reload. Phone screenshots were reviewed; the redundant sign-in toast was removed. The initial WebKit run could not launch because temporary browser libraries were missing; restoring those libraries under /tmp resolved the test-environment issue. Auth and sync checks use fixtures, not a live production account. Publish frontend and backend together for the additive deletion commands; no migration, push or deployment was performed.
+
 ## Updates on refresh and icon navigation — 21 December 2026
 
 Plan: check an existing service-worker registration before mounting the workspace, activate a ready update and reload once automatically. Bound startup waiting, retain the offline shell when checking fails, and guard against reload loops. Never clear account storage or queued commands. Keep open tabs from reloading in the middle of editing; replace the routine update prompt with a short refresh notice. Replace the account Back label with an accessible arrow button. Status: implemented and locally verified.

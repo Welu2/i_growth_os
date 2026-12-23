@@ -30,7 +30,6 @@ export function AccountForm({ app, initialMode = 'signin' }: { app: GrowthContro
       if (result.error) throw result.error;
       if (!result.data.session) { setError('Your account could not be opened. Contact the app owner to check account setup.'); return; }
       setFields((f) => ({ ...f, password: '', confirm: '' })); setTouched({});
-      app.setNotice('Signed in. Your account has its own private workspace.');
     } catch (e) { setError(accountFeedback(e).message); }
     finally { inFlight.current = false; setBusy(false); }
   }

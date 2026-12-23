@@ -72,13 +72,16 @@ export const commandSchema = z.object({
     z.object({ type: z.literal('goal.complete'), id }),
     z.object({ type: z.literal('exercise.add'), id, title }),
     z.object({ type: z.literal('exercise.complete'), id }),
+    z.object({ type: z.literal('exercise.delete'), id }),
     z.object({ type: z.literal('course.save'), course: researchCourseSchema }),
     z.object({ type: z.literal('course.material'), courseId: id, lessonId: id, material: materialSchema }),
     z.object({ type: z.literal('course.video'), courseId: id, lessonId: id, resource: z.object({ id, title, url: z.string().max(500) }) }),
     z.object({ type: z.literal('course.archive'), id }),
+    z.object({ type: z.literal('course.delete'), id }),
     z.object({ type: z.literal('course.sources'), courseId: id, module: z.number().int().min(0).max(17), urls: z.array(publicWebUrl).min(1).max(3) }),
     z.object({ type: z.literal('curriculum.save'), curriculum: savedCurriculumSchema }),
     z.object({ type: z.literal('curriculum.archive'), id }),
+    z.object({ type: z.literal('curriculum.delete'), id }),
     z.object({ type: z.literal('plan.save'), tasks: z.array(z.object({ id, title, details: assignmentDetails })).min(1).max(5) }),
     z.object({ type: z.literal('exercise.reflect'), id, reflection: z.string().max(2000) }),
     z.object({ type: z.literal('focus.start'), id, title, minutes: z.number().int().min(1).max(120) }),
@@ -185,6 +188,24 @@ export function applyCommand(previous: GrowthState, raw: Command): GrowthState {
     }
     case 'goal.add': if (!s.goals.some((g) => g.id === a.id)) s.goals.push({ id: a.id, title: a.title, completed: false }); break;
     case 'exercise.add': if (!s.exercises.some((e) => e.id === a.id)) s.exercises.push({ id: a.id, title: a.title, completed: false }); break;
+    case 'exercise.delete': {
+      if (s.curricula.some((c) => c.lessons.some((l) => l.id === a.id)) || s.researchCourses.some((c) => c.modules.some((m) => m.lessons.some((l) => l.id === a.id)))) {
+        throw new Error('This task belongs to a course. Delete the course to remove its tasks.');
+      }
+      s.exercises = s.exercises.filter((e) => e.id !== a.id);
+      break;
+    }
+    case 'course.delete': case 'curriculum.delete': {
+      const lessonIds = new Set(a.type === 'course.delete'
+        ? s.researchCourses.find((c) => c.id === a.id)?.modules.flatMap((m) => m.lessons.map((l) => l.id))
+        : s.curricula.find((c) => c.id === a.id)?.lessons.map((l) => l.id));
+      if (a.type === 'course.delete') s.researchCourses = s.researchCourses.filter((c) => c.id !== a.id);
+      else s.curricula = s.curricula.filter((c) => c.id !== a.id);
+      s.exercises = s.exercises.filter((e) => !lessonIds.has(e.id));
+      // Keep library resources, command identities and earned rewards. Deletion
+      // must neither undo spending/progression nor enable a replayed reward.
+      break;
+    }
     case 'course.save': {
       if (s.researchCourses.some((c) => c.id === a.course.id)) break;
       const course = structuredClone(a.course);

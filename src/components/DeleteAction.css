@@ -1,0 +1,10 @@
+.delete-action { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; }
+.delete-confirmation { flex-basis: 100%; padding: .85rem; border: 1px solid var(--line); border-radius: 16px; }
+.delete-confirmation p { margin: 0 0 .75rem; }
+.delete-confirmation .button-row { justify-content: flex-end; }
+.course-card .delete-action { margin-top: .5rem; }
+
+.practice-task > .list-row { flex-wrap: wrap; }
+.practice-task .delete-action[data-confirming="true"] { flex-basis: 100%; }
+.course-room > .section-heading { flex-wrap: wrap; }
+.course-room > .section-heading .delete-action[data-confirming="true"] { flex-basis: 100%; }

@@ -35,7 +35,7 @@ export function useGrowth(context: ActivityContext) {
   const [notice, setNotice] = useState('');
   const [online, setOnline] = useState(navigator.onLine);
   const { document, pending } = useWorkspace(owner, activeOwner, setError);
-  const { syncing, syncIssue, sync, resetSync, reportFailure } = useAccountSync(owner, online, pending.length, activeOwner, setError);
+  const { syncing, syncFailure, syncIssue, sync, resetSync, reportFailure } = useAccountSync(owner, online, pending.length, activeOwner, setError, Boolean(document));
 
   useEffect(() => {
     const onOnline = () => setOnline(navigator.onLine);
@@ -112,7 +112,7 @@ export function useGrowth(context: ActivityContext) {
   return {
     accountScreen, openAccount, closeAccount, authReady, guestChosen, chooseGuest, leaveGuest,
     signOut, recovery, setRecovery, activityStatus, owner, state: document?.state,
-    lastSynced: document?.lastSynced, pending, error, notice, online, syncing, syncIssue,
+    lastSynced: document?.lastSynced, pending, error, notice, online, syncing, syncIssue, syncFailure,
     dispatch, sync, setError, setNotice,
   };
 }

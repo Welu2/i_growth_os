@@ -6,6 +6,7 @@ import type { SavedCurriculum } from '../domain/videoLearning';
 import { VideoPlayer } from '../components/VideoPlayer';
 import './Courses.css';
 import { ResearchClassroom } from './ResearchClassroom';
+import { DeleteCourse } from './learn/DeleteCourse';
 
 type Lesson = SavedCurriculum['lessons'][number];
 type Step = { id: string; lesson: Lesson; kind: 'video' | 'reading'; resourceId?: string; title: string };
@@ -31,10 +32,10 @@ export function Courses({ app, activeId, onOpen, onCreate }: { app: GrowthContro
     {!courses.length && !researchCourses.length && <p className="callout" role="status">{query ? 'No courses match. Try another topic or clear your search.' : 'Create a course on any topic, with text, videos, or both.'}</p>}
     <div className="course-grid">{researchCourses.map((c) => {
       const lessons = c.modules.flatMap((m) => m.lessons), completed = lessons.filter((l) => app.state!.exercises.some((e) => e.id === l.id && e.completed)).length;
-      return <article className="course-card" key={c.id}><span className="eyebrow">{c.archived ? 'Archived course' : 'AI learning course'}</span><h3>{c.title}</h3><p>{c.modules.length} modules · {lessons.length} lessons · {c.options.minutes} min a day</p><progress aria-label={`${c.title} progress`} max={lessons.length} value={completed} /><p>{completed} practiced{c.options.formats.includes('text') && ` · ${lessons.filter((l) => l.material).length} ready to read`}{c.options.formats.includes('video') && ` · ${lessons.filter((l) => l.videoResourceId).length} videos`}</p><button className="secondary-button" onClick={() => onOpen(c.id)}>{completed ? 'Continue course' : 'Start course'} <ArrowRight size={17} /></button></article>;
+      return <article className="course-card" key={c.id}><span className="eyebrow">{c.archived ? 'Archived course' : 'AI learning course'}</span><h3>{c.title}</h3><p>{c.modules.length} modules · {lessons.length} lessons · {c.options.minutes} min a day</p><progress aria-label={`${c.title} progress`} max={lessons.length} value={completed} /><p>{completed} practiced{c.options.formats.includes('text') && ` · ${lessons.filter((l) => l.material).length} ready to read`}{c.options.formats.includes('video') && ` · ${lessons.filter((l) => l.videoResourceId).length} videos`}</p><button className="secondary-button" onClick={() => onOpen(c.id)}>{completed ? 'Continue course' : 'Start course'} <ArrowRight size={17} /></button><DeleteCourse app={app} id={c.id} title={c.title} kind="course" /></article>;
     })}{courses.map((item) => {
       const completed = item.lessons.filter((lesson) => app.state!.exercises.some((task) => task.id === lesson.id && task.completed)).length;
-      return <article className="course-card" key={item.id}><span className="eyebrow">{item.archived ? 'Archived course' : item.source === 'Curated plan' ? 'Curated course' : 'AI-assisted course'}</span><h3>{item.title}</h3><p>{item.lessons.length} lessons · {item.options.minutes} min a day</p><progress aria-label={`${item.title} progress`} max={item.lessons.length} value={completed} /><p>{completed} of {item.lessons.length} lessons practiced</p><button className="secondary-button" onClick={() => onOpen(item.id)}>{completed ? 'Continue course' : 'Start course'} <ArrowRight size={17} /></button></article>;
+      return <article className="course-card" key={item.id}><span className="eyebrow">{item.archived ? 'Archived course' : item.source === 'Curated plan' ? 'Curated course' : 'AI-assisted course'}</span><h3>{item.title}</h3><p>{item.lessons.length} lessons · {item.options.minutes} min a day</p><progress aria-label={`${item.title} progress`} max={item.lessons.length} value={completed} /><p>{completed} of {item.lessons.length} lessons practiced</p><button className="secondary-button" onClick={() => onOpen(item.id)}>{completed ? 'Continue course' : 'Start course'} <ArrowRight size={17} /></button><DeleteCourse app={app} id={item.id} title={item.title} kind="curriculum" /></article>;
     })}</div>
     {(app.state!.curricula.some((item) => item.archived) || app.state!.researchCourses.some((c) => c.archived)) && <button className="subtle-button" onClick={() => setShowArchived(!showArchived)}>{showArchived ? 'Hide archived courses' : 'Show archived courses'}</button>}
   </section>;
@@ -53,7 +54,7 @@ function CourseRoom({ app, course, onBack }: { app: GrowthController; course: Sa
   const completed = course.lessons.filter((lesson) => app.state!.exercises.some((task) => task.id === lesson.id && task.completed)).length;
   function go(id: string) { setActive(id); setOutline(false); requestAnimationFrame(() => { heading.current?.focus(); heading.current?.scrollIntoView({ block: 'start' }); }); }
   return <section className="course-room" aria-label="Course classroom">
-    <button className="text-button" onClick={onBack}><ArrowLeft size={18} /> All courses</button>
+    <div className="section-heading"><button className="icon-button" aria-label="All courses" title="All courses" onClick={onBack}><ArrowLeft size={20} /></button><DeleteCourse app={app} id={course.id} title={course.title} kind="curriculum" onDeleted={onBack} /></div>
     <header className="course-heading"><h2 ref={title} tabIndex={-1}>{course.title}</h2><p>{completed} of {course.lessons.length} lessons practiced · {course.source}</p><p>{course.options.minutes} min a day{course.options.warmup > 0 && ` · ${course.options.warmup} min warm-up`}{course.options.cooldown > 0 && ` · ${course.options.cooldown} min cool-down`}</p><progress aria-label="Course progress" max={course.lessons.length} value={completed} /></header>
     <button className="secondary-button course-outline-toggle" aria-expanded={outline} onClick={() => setOutline(!outline)}>Course outline · Lesson {step.lesson.day}</button>
     <div className="course-layout"><nav className="course-outline" data-open={outline} aria-label="Course outline"><h3>Course content</h3><ol>{course.lessons.map((lesson) => {
