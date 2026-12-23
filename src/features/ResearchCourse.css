@@ -34,3 +34,8 @@
 @media (max-width: 600px) { .course-format-options { grid-template-columns: 1fr; } }
 
 :root[data-theme='light'] .research-builder .field-error { color: #8c3025; }
+.course-feedback { margin: 1rem 0; border: 1px solid var(--line); border-radius: 18px; padding: 1rem; }
+.course-feedback > summary { display: flex; align-items: center; gap: .5rem; min-height: 44px; cursor: pointer; font-weight: 700; }
+.course-feedback[open] > summary { margin-bottom: 1rem; }
+.course-feedback .callout h4 { margin: .5rem 0; }
+.course-feedback .callout { overflow-wrap: anywhere; }

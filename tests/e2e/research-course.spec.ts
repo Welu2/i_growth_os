@@ -25,7 +25,7 @@ async function accountFixture(page: Page, courses: ReturnType<typeof zumbaStarte
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Hey, Ada. Good to see you.' })).toBeVisible();
   await tab(page, 'Learn');
-  return { setSyncUnavailable: (value: boolean) => { syncUnavailable = value; } };
+  return { state: () => state, setSyncUnavailable: (value: boolean) => { syncUnavailable = value; } };
 }
 
 test('topic creates a 90-day course without video selection, then researched teaching saves offline', async ({ page, context }) => {
@@ -214,4 +214,61 @@ test('creation explains and focuses invalid fields, empty format and missing con
   await page.getByLabel('Use my topic and pace with AI').check();
   await page.getByRole('button', { name: 'Create course outline' }).click();
   await expect(page.getByRole('heading', { name: 'Review your course outline' })).toBeVisible(); expect(calls).toBe(1);
+});
+
+test('feedback revises unstarted lessons after review, survives refresh and keeps completed work', async ({ page }) => {
+  test.skip(!configured, 'Public configuration needed for simulated account.');
+  test.setTimeout(60000);
+  // Keep WebKit API mocks available across reloads; offline shell is verified above.
+  await page.route('**/sw.js', (route) => route.abort());
+  await page.route('**/learning/course', (route) => route.fulfill({ json: { outline, model: 'fixture', part: 0, totalParts: 1 } }));
+  await page.route('**/learning/material', (route) => route.fulfill({ json: { material: material() } }));
+  const account = await accountFixture(page);
+  await page.getByRole('button', { name: /^Courses / }).click();
+  await page.getByRole('button', { name: 'Create a course', exact: true }).click();
+  await page.getByLabel('Learning topic').fill('Learn chess'); await page.getByLabel('Course days', { exact: true }).fill('2');
+  await page.getByLabel('Use my topic and pace with AI').check(); await page.getByRole('button', { name: 'Create course outline' }).click();
+  await page.getByRole('button', { name: 'Save course outline' }).click(); await page.getByRole('button', { name: 'Open course', exact: true }).click();
+  const room = page.getByRole('region', { name: 'Research course classroom' });
+  await room.getByLabel('Use this lesson topic for AI and web research').check(); await room.getByRole('button', { name: 'Write this lesson' }).click();
+  await room.getByRole('button', { name: 'Save lesson', exact: true }).click();
+  await room.getByLabel('My practice reflection').fill('I drew the knight move'); await room.getByRole('button', { name: 'Save reflection', exact: true }).click();
+  await room.getByRole('button', { name: 'Complete practice Moving the knight' }).click();
+  await expect.poll(() => account.state().exercises[0]?.completed).toBe(true);
+  const first = structuredClone(account.state().researchCourses[0].modules[0].lessons[0]);
+  const second = structuredClone(account.state().researchCourses[0].modules[0].lessons[1]);
+  const ledger = structuredClone(account.state().ledger);
+  let requests = 0;
+  await page.route('**/learning/revise', (route) => {
+    requests++; const input = route.request().postDataJSON();
+    expect(input.feedback).toBe('Make this easier with everyday examples');
+    return route.fulfill({ json: { base: input.base, summary: 'Simpler examples for your next lesson.', lessons: [{ id: second.id, title: 'A simple fork', objective: 'Use one everyday example to find two targets.' }] } });
+  });
+  await room.getByText('Adjust course', { exact: true }).click();
+  await room.getByLabel('Your feedback').fill('Make this easier with everyday examples');
+  await room.getByRole('button', { name: 'Preview update' }).click();
+  await expect(room.getByRole('alert')).toContainText('Allow AI'); expect(requests).toBe(0);
+  await room.getByLabel('Share feedback with AI · 1 request').check();
+  await room.getByRole('button', { name: 'Preview update' }).click();
+  await expect(room.getByRole('heading', { name: 'Review update' })).toBeVisible();
+  expect(account.state().researchCourses[0].modules[0].lessons[1]).toEqual(second);
+  await page.reload();
+  await expect(room.getByRole('heading', { name: 'Review update' })).toBeVisible(); expect(requests).toBe(1);
+  await room.getByRole('button', { name: 'Discard update', exact: true }).click();
+  await expect(room.getByRole('heading', { name: 'Review update' })).toHaveCount(0);
+  expect(account.state().researchCourses[0].modules[0].lessons[1]).toEqual(second);
+  await room.getByLabel('Your feedback').fill('Make this easier with everyday examples');
+  await room.getByLabel('Share feedback with AI · 1 request').check();
+  await room.getByRole('button', { name: 'Preview update' }).click();
+  await room.getByRole('button', { name: 'Apply update', exact: true }).click();
+  await expect.poll(() => account.state().researchCourses[0].modules[0].lessons[1].title).toBe('A simple fork');
+  expect(account.state().researchCourses[0].modules[0].lessons[0]).toEqual(first);
+  expect(account.state().ledger).toEqual(ledger); expect(account.state().exercises[0].details?.reflection).toBe('I drew the knight move');
+  expect(account.state().researchCourses[0].modules[0].lessons[1].id).not.toBe(second.id);
+  await room.getByRole('button', { name: 'Next →', exact: true }).click(); await page.reload();
+  await expect(room.getByRole('heading', { name: 'A simple fork', exact: true })).toBeVisible();
+  await room.getByText('Adjust course', { exact: true }).click();
+  await page.setViewportSize({ width: 320, height: 850 }); await page.evaluate(() => { document.documentElement.style.fontSize = '24px'; });
+  expect(await room.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.screenshot({ path: test.info().outputPath('course-feedback.png'), fullPage: true });
 });

@@ -1,3 +1,4 @@
+import { clearCourseRevision, readCourseRevision } from './courseRevisionDraft';
 import { pruneLessonDrafts } from './lessonDraft';
 import { clearCourseDraft } from './courseDraft';
 import { clearVideoSearch } from './searchCache';
@@ -51,9 +52,9 @@ export async function execute(owner: string, raw: Command): Promise<void> {
     if (command.action.type === 'resource.delete') await db.sources.delete([owner, command.action.id]);
     if (owner !== 'guest') await db.outbox.put({ id: command.id, owner, command });
   });
-  if (['course.material', 'course.sources', 'course.delete'].includes(command.action.type)) {
+  if (['course.material', 'course.sources', 'course.delete', 'course.revise', 'course.video', 'course.archive'].includes(command.action.type)) {
     const doc = await db.documents.get(owner);
-    if (doc) pruneLessonDrafts(owner, doc.state.researchCourses);
+    if (doc) { pruneLessonDrafts(owner, doc.state.researchCourses); readCourseRevision(owner, doc.state.researchCourses, doc.state.exercises); }
   }
 }
 export async function reconcile(owner: string, remote: Document, acknowledged: string[], rejected: { id: string; error: string }[] = []): Promise<void> {
@@ -79,7 +80,7 @@ export async function reconcile(owner: string, remote: Document, acknowledged: s
     await db.sources.where('owner').equals(owner).filter((source) => deleted.has(source.resourceId)).delete();
   });
   const doc = await db.documents.get(owner);
-  if (doc) pruneLessonDrafts(owner, doc.state.researchCourses);
+  if (doc) { pruneLessonDrafts(owner, doc.state.researchCourses); readCourseRevision(owner, doc.state.researchCourses, doc.state.exercises); }
 }
 export const MAX_BACKUP_BYTES = 12_000_000;
 const backupSchema = z.discriminatedUnion('version', [
@@ -128,6 +129,7 @@ export async function restoreGuest(text: string) {
   });
 }
 export async function clearOwner(owner: string) {
+  clearCourseRevision(owner);
   clearVideoSearch(owner);
   clearCourseDraft(owner);
   pruneLessonDrafts(owner, []);

@@ -7,6 +7,7 @@ export type { Env } from './platform.js';
 import { type Env, HttpError, json, boundedJson, supabase, authenticate, reserve } from './platform.js';
 import { generateJson } from './generation.js';
 import { createCourseOutline, createCourseMaterial } from './courses.js';
+import { reviseCourse } from './courseRevision.js';
 import { discoverLearning, generateLearning, answerLearning } from './learning.js';
 
 async function sync(request: Request, env: Env, user: string) {
@@ -63,6 +64,7 @@ export default {
       if (path === '/sync' && request.method === 'POST') return cors(await sync(request, env, user));
       if (path === '/learning/course' && request.method === 'POST') return cors(await createCourseOutline(request, env, user));
       if (path === '/learning/material' && request.method === 'POST') return cors(await createCourseMaterial(request, env, user));
+      if (path === '/learning/revise' && request.method === 'POST') return cors(await reviseCourse(request, env, user));
       if (path === '/learning/discover' && request.method === 'POST') return cors(await discoverLearning(request, env, user));
       if (path === '/learning/plan' && request.method === 'POST') return cors(await generateLearning(request, env, user));
       if (path === '/learning/ask' && request.method === 'POST') return cors(await answerLearning(request, env, user));

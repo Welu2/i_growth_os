@@ -43,7 +43,7 @@ try {
         const body = await response.json();
         if (status === 200) { assert.equal(body.protocol, 9); assert.deepEqual(body.accepted, []); }
       }
-      for (const path of ['learning/discover', 'learning/plan', 'learning/ask', 'learning/course', 'learning/material', 'youtube/search']) {
+      for (const path of ['learning/discover', 'learning/plan', 'learning/ask', 'learning/course', 'learning/material', 'learning/revise', 'youtube/search']) {
         // Import each actual file-based deployment entry, not just the shared handler.
         const { default: nested } = await import('./api/' + path + '.js');
         for (const [origin, token, status] of [

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { revisionAction, revisionBase, revisionTargets, validateRevision } from './courseRevision.js';
 import { researchCourseSchema, materialSchema, publicWebUrl } from './researchCourse.js';
 import { savedCurriculumSchema } from './videoLearning.js';
 import { reconcileStory } from './story.js';
@@ -74,6 +75,7 @@ export const commandSchema = z.object({
     z.object({ type: z.literal('exercise.complete'), id }),
     z.object({ type: z.literal('exercise.delete'), id }),
     z.object({ type: z.literal('course.save'), course: researchCourseSchema }),
+    revisionAction,
     z.object({ type: z.literal('course.material'), courseId: id, lessonId: id, material: materialSchema }),
     z.object({ type: z.literal('course.video'), courseId: id, lessonId: id, resource: z.object({ id, title, url: z.string().max(500) }) }),
     z.object({ type: z.literal('course.archive'), id }),
@@ -213,6 +215,19 @@ export function applyCommand(previous: GrowthState, raw: Command): GrowthState {
       if (ids.some((id) => s.exercises.some((e) => e.id === id) || s.researchCourses.some((c) => c.modules.some((m) => m.lessons.some((l) => l.id === id))))) throw new Error('A lesson identity is already in use.');
       if (course.modules.some((m) => m.lessons.some((l) => l.material || l.videoResourceId))) throw new Error('Save the outline before adding lesson material.');
       s.researchCourses.push(course);
+      break;
+    }
+    case 'course.revise': {
+      const course = requireRecord(s.researchCourses.find((c) => c.id === a.courseId));
+      if (course.archived || revisionBase(course, a.module, s.exercises) !== a.base) throw new Error('This course changed. Review a fresh update before applying it.');
+      const targets = revisionTargets(course, a.module, s.exercises);
+      validateRevision({ summary: 'Reviewed course update', lessons: a.lessons.map((l) => ({ id: l.previousId, title: l.title, objective: l.objective })) }, targets);
+      const used = new Set([...s.exercises.map((e) => e.id), ...s.researchCourses.flatMap((c) => c.modules.flatMap((m) => m.lessons.map((l) => l.id))), ...s.curricula.flatMap((c) => c.lessons.map((l) => l.id))]);
+      for (const lesson of a.lessons) { if (used.has(lesson.id)) throw new Error('A lesson identity is already in use.'); used.add(lesson.id); }
+      course.modules[a.module].lessons = course.modules[a.module].lessons.map((lesson) => {
+        const replacement = a.lessons.find((l) => l.previousId === lesson.id);
+        return replacement ? { id: replacement.id, title: replacement.title, objective: replacement.objective } : lesson;
+      });
       break;
     }
     case 'course.material': {
