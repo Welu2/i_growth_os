@@ -1,3 +1,4 @@
+import { readCourseDraft, saveCourseDraft, clearCourseDraft } from '../data/courseDraft';
 import { useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import type { GrowthController } from '../app/useGrowth';
@@ -6,10 +7,11 @@ import { api, cloudConfigured } from '../services/cloud';
 import './ResearchCourse.css';
 
 export function CourseBuilder({ app, topic, onBack, onOpen }: { app: GrowthController; topic: string; onBack: () => void; onOpen: (id: string) => void }) {
-  const [options, setOptions] = useState<CourseOptions>({ topic, days: 7, minutes: 30, level: 'beginner', language: 'English', formats: ['text', 'video'] });
-  const [parts, setParts] = useState<ReturnType<typeof validateOutline>[]>([]);
+  const [restored] = useState(() => { const draft = readCourseDraft(app.owner); return draft && (!topic || draft.options.topic === topic) ? draft : undefined; });
+  const [options, setOptions] = useState<CourseOptions>(restored?.options ?? { topic, days: 7, minutes: 30, level: 'beginner', language: 'English', formats: ['text', 'video'] });
+  const [parts, setParts] = useState<ReturnType<typeof validateOutline>[]>(restored?.parts ?? []);
   const [planningStep, setPlanningStep] = useState(0);
-  const [draft, setDraft] = useState<ResearchCourse>();
+  const [draft, setDraft] = useState<ResearchCourse | undefined>(restored?.draft);
   const [consent, setConsent] = useState(false);
   const [showValidation, setShowValidation] = useState(false);
   const form = useRef<HTMLFormElement>(null);
@@ -29,7 +31,7 @@ export function CourseBuilder({ app, topic, onBack, onOpen }: { app: GrowthContr
   const fieldError = (field: keyof CourseOptions) => fieldErrors[field] ? <span id={`course-${field}-error`} className="field-error" role="alert">{fieldErrors[field]}</span> : null;
   const fieldProps = (field: keyof CourseOptions) => ({ 'aria-label': ({ topic: 'Learning topic', days: 'Course days', minutes: 'Minutes a day', language: 'Course language' } as Partial<Record<keyof CourseOptions, string>>)[field], 'aria-invalid': Boolean(fieldErrors[field]), 'aria-describedby': fieldErrors[field] ? `course-${field}-error` : undefined });
   function toggleFormat(format: 'text' | 'video', checked: boolean) { update({ formats: checked ? [...options.formats, format] : options.formats.filter((f) => f !== format) }); }
-  function update(change: Partial<CourseOptions>) { setOptions({ ...options, ...change }); setParts([]); setDraft(undefined); setSaved(false); setError(''); }
+  function update(change: Partial<CourseOptions>) { clearCourseDraft(app.owner); setOptions({ ...options, ...change }); setParts([]); setDraft(undefined); setSaved(false); setError(''); }
   async function generate() {
     if (busy) return;
     if (app.owner === 'guest') { app.openAccount('signin'); return; }
@@ -40,7 +42,7 @@ export function CourseBuilder({ app, topic, onBack, onOpen }: { app: GrowthContr
     setBusy(true); setError('');
     try {
       const accumulated = [...parts], total = Math.ceil(options.days / 15);
-      let model = '';
+      let model = restored?.model ?? '';
       for (let part = accumulated.length; part < total; part++) {
         setPlanningStep(part + 1);
         const result = z.object({ outline: z.unknown(), model: z.string(), part: z.number(), totalParts: z.number() }).parse(await api('/learning/course', { options, part, previousModules: accumulated.map((p) => p.modules[0].title) }, AbortSignal.any([request.signal, AbortSignal.timeout(50000)]), undefined, app.owner));
@@ -48,8 +50,9 @@ export function CourseBuilder({ app, topic, onBack, onOpen }: { app: GrowthContr
         if (result.part !== part || result.totalParts !== total) throw new Error('The course response did not match this planning step. Retry to continue.');
         accumulated.push(validateOutline(result.outline, { ...options, days: Math.min(15, options.days - part * 15) }));
         setParts([...accumulated]); model = result.model;
+        saveCourseDraft(app.owner, { options, parts: accumulated, model });
       }
-      if (!request.signal.aborted) { setDraft(prepareResearchCourse({ title: accumulated[0].title, modules: accumulated.flatMap((p) => p.modules) }, options, model)); setSaved(false); requestAnimationFrame(() => { heading.current?.focus(); heading.current?.scrollIntoView({ block: 'start' }); }); }
+      if (!request.signal.aborted) { const ready = prepareResearchCourse({ title: accumulated[0].title, modules: accumulated.flatMap((p) => p.modules) }, options, model); setDraft(ready); saveCourseDraft(app.owner, { options, parts: accumulated, model, draft: ready }); setSaved(false); requestAnimationFrame(() => { heading.current?.focus(); heading.current?.scrollIntoView({ block: 'start' }); }); }
     } catch (e) { setError(request.signal.aborted ? 'Generation stopped. Your topic and settings are still here; try again when ready.' : e instanceof Error ? e.message : 'Could not create the outline.'); }
     finally { setBusy(false); }
   }
@@ -69,7 +72,7 @@ export function CourseBuilder({ app, topic, onBack, onOpen }: { app: GrowthContr
           <label>Minutes a day<input type="number" inputMode="numeric" min={10} max={120} step={1} value={Number.isFinite(options.minutes) ? options.minutes : ''} {...fieldProps('minutes')} onChange={(e) => update({ minutes: e.target.valueAsNumber })} />{fieldError('minutes')}</label>
           <label>Course days<input type="number" inputMode="numeric" min={1} max={90} step={1} value={Number.isFinite(options.days) ? options.days : ''} {...fieldProps('days')} onChange={(e) => update({ days: e.target.valueAsNumber })} />{fieldError('days')}</label>
         </div>
-        <p className="fine-print">10–120 minutes a day · 1–90 days · One lesson each day, at your own pace.</p>
+        <p className="fine-print">{validation.success ? `${Math.ceil(options.days / 15)} AI request${options.days > 15 ? 's' : ''} for this outline. Start with 7 days to use less.` : '10–120 minutes a day · 1–90 days'}</p>
         <details><summary>Level & language</summary><div className="two-column"><label>Starting level<select value={options.level} onChange={(e) => update({ level: e.target.value as CourseOptions['level'] })}><option value="beginner">Beginner</option><option value="basic">Some basics</option><option value="intermediate">Intermediate</option></select></label><label>Course language<input value={options.language} maxLength={35} {...fieldProps('language')} onChange={(e) => update({ language: e.target.value })} />{fieldError('language')}</label></div></details>
         <div className="callout">
           {validation.success ? <>Review your course outline first ({Math.ceil(options.days / 15)} AI {options.days <= 15 ? 'request' : 'requests'}).</> : 'Set your topic, format and pace to create an outline.'}
@@ -81,10 +84,10 @@ export function CourseBuilder({ app, topic, onBack, onOpen }: { app: GrowthContr
       </fieldset>
     </form>}
     {app.owner === 'guest' && <p>Sign in to create an AI course. Your local learning tools remain available.</p>}{!app.online && <p role="status">Connect to create a course. Your saved lessons are available offline.</p>}{!cloudConfigured && app.owner !== 'guest' && <p role="alert">AI courses need the published API configuration.</p>}
-    {busy && <p role="status">Planning module {planningStep} of {Math.ceil(options.days / 15)}… <button className="subtle-button" onClick={() => controller.current?.abort()}>Cancel generation</button></p>}{error && <p className="error" role="alert">{error}{parts.length > 0 && ` ${parts.length} completed module(s) retained in this form.`}</p>}
-    {draft && <section className="draft stack" aria-label="Research course draft"><h3 ref={heading} tabIndex={-1}>Review your course outline</h3><p>{options.days} lessons · {options.minutes} minutes a day. {options.formats.includes('text') ? 'Text lessons will be researched when you request them.' : 'Choose a video for each lesson inside your course.'}</p><label>Course title<input value={draft.title} maxLength={160} disabled={saved || busy} onChange={(e) => setDraft({ ...draft, title: e.target.value })} /></label>{draft.modules.map((module, i) => <details className="outline-module" key={i} open={i === 0}><summary>Module {i + 1}: {module.title} · {module.lessons.length} lessons</summary><ol>{module.lessons.map((lesson) => <li key={lesson.id}><strong>{lesson.title}</strong><p>{lesson.objective}</p></li>)}</ol></details>)}<div className="button-row"><button className="primary-button" disabled={busy || !draft.title.trim()} onClick={() => {
+    {busy && <p role="status">Planning module {planningStep} of {Math.ceil(options.days / 15)}… <button className="subtle-button" onClick={() => controller.current?.abort()}>Cancel generation</button></p>}{error && <p className="error" role="alert">{error}{parts.length > 0 && ` ${parts.length} completed module(s) saved in this tab.`}</p>}
+    {draft && <section className="draft stack" aria-label="Research course draft"><h3 ref={heading} tabIndex={-1}>Review your course outline</h3><p>{options.days} lessons · {options.minutes} minutes a day. {options.formats.includes('text') ? 'Text lessons will be researched when you request them.' : 'Choose a video for each lesson inside your course.'}</p><label>Course title<input value={draft.title} maxLength={160} disabled={saved || busy} onChange={(e) => { const next = { ...draft, title: e.target.value }; setDraft(next); if (next.title.trim()) saveCourseDraft(app.owner, { options, parts, model: next.model, draft: next }); }} /></label>{draft.modules.map((module, i) => <details className="outline-module" key={i} open={i === 0}><summary>Module {i + 1}: {module.title} · {module.lessons.length} lessons</summary><ol>{module.lessons.map((lesson) => <li key={lesson.id}><strong>{lesson.title}</strong><p>{lesson.objective}</p></li>)}</ol></details>)}<div className="button-row"><button className="primary-button" disabled={busy || !draft.title.trim()} onClick={() => {
       if (saved) { onOpen(draft.id); return; }
-      setBusy(true); void app.dispatch({ type: 'course.save', course: draft }, 'Course outline saved.').then((ok) => { if (ok) setSaved(true); }).finally(() => setBusy(false));
-    }}>{saved ? 'Open course' : 'Save course outline'}</button>{!saved && <button className="secondary-button" disabled={busy} onClick={() => { setDraft(undefined); setParts([]); }}>Edit topic & pace</button>}</div></section>}
+      setBusy(true); void app.dispatch({ type: 'course.save', course: draft }, 'Course outline saved.').then((ok) => { if (ok) { setSaved(true); clearCourseDraft(app.owner); } }).finally(() => setBusy(false));
+    }}>{saved ? 'Open course' : 'Save course outline'}</button>{!saved && <button className="secondary-button" disabled={busy} onClick={() => { setDraft(undefined); setParts([]); clearCourseDraft(app.owner); }}>Edit topic & pace</button>}</div></section>}
   </section>;
 }

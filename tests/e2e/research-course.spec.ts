@@ -31,6 +31,9 @@ async function accountFixture(page: Page, courses: ReturnType<typeof zumbaStarte
 test('topic creates a 90-day course without video selection, then researched teaching saves offline', async ({ page, context }) => {
   test.skip(!configured, 'Public configuration needed for simulated account.');
   test.setTimeout(60000);
+  // WebKit's service worker bypasses Playwright API interception after reload.
+  // Defer installation during mocked generation, then install the real shell for the offline check.
+  await page.route('**/sw.js', (route) => route.abort());
   let discoveries = 0, generations = 0, interruptedModule = false; const outlineParts: number[] = [];
   await page.route('**/learning/discover', (route) => { discoveries++; return route.fulfill({ json: { evidence: zumbaStarter().evidence } }); });
   await page.route('**/learning/course', (route) => {
@@ -53,11 +56,16 @@ test('topic creates a 90-day course without video selection, then researched tea
   await expect(page.getByRole('alert')).toContainText('1–90');
   await page.getByLabel('Course days', { exact: true }).fill('90');
   await page.getByRole('button', { name: 'Create course outline' }).click();
-  await expect(page.getByRole('alert')).toContainText('1 completed module(s) retained');
+  await expect(page.getByRole('alert')).toContainText('1 completed module(s) saved');
+  await page.reload();
+  await expect(page.getByLabel('Course days', { exact: true })).toHaveValue('90');
+  await page.getByLabel('Use my topic and pace with AI').check();
   await page.getByRole('button', { name: 'Continue course outline' }).click();
   await expect(page.getByRole('heading', { name: 'Review your course outline' })).toBeVisible();
   expect(outlineParts).toEqual([0, 1, 1, 2, 3, 4, 5]);
   expect(discoveries).toBe(0);
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Review your course outline' })).toBeVisible();
   await page.getByRole('button', { name: 'Save course outline' }).click();
   await page.getByRole('button', { name: 'Open course', exact: true }).click();
   const room = page.getByRole('region', { name: 'Research course classroom' });
@@ -67,6 +75,9 @@ test('topic creates a 90-day course without video selection, then researched tea
   await expect(room.getByRole('alert')).toContainText('temporarily unavailable');
   await room.getByRole('button', { name: 'Write this lesson' }).click();
   await expect(room.getByRole('heading', { name: 'The knight’s move' })).toBeVisible();
+  await page.reload();
+  await expect(room.getByRole('heading', { name: 'The knight’s move' })).toBeVisible();
+  expect(generations).toBe(2);
   await expect(room.getByRole('heading', { name: 'From d4 to f5' })).toBeVisible();
   await room.getByRole('radio', { name: 'No', exact: true }).check();
   await expect(room.getByRole('status')).toContainText('The answer is: Yes');
@@ -83,6 +94,8 @@ test('topic creates a 90-day course without video selection, then researched tea
   await expect(room.locator('iframe')).toHaveCount(1);
   expect(context.pages()).toHaveLength(1);
   await page.screenshot({ path: `test-results/research-lesson-${test.info().project.name}.png`, fullPage: true });
+  await page.unroute('**/sw.js');
+  await page.evaluate(async () => { await navigator.serviceWorker.register('/sw.js'); await navigator.serviceWorker.ready; });
   await context.setOffline(true); await page.reload(); await tab(page, 'Learn');
   await page.getByRole('button', { name: /^Courses / }).click();
   await page.getByRole('button', { name: 'Continue course', exact: true }).click();

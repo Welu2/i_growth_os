@@ -6,9 +6,8 @@ import { Modal } from '../components/Modal';
 import { STORY } from '../domain/story';
 import { TimeInsights } from './TimeInsights';
 import { WeeklyReflection } from './WeeklyReflection';
-export function Progress({ app, initialView = 'journey' }: { app: GrowthController; initialView?: 'journey' | 'home' | 'activity' }) {
+export function Progress({ app, view, onViewChange: setView }: { app: GrowthController; view: 'journey' | 'home' | 'activity'; onViewChange: (view: 'journey' | 'home' | 'activity') => void }) {
   const state = app.state!;
-  const [view, setView] = useState(initialView);
   const [buying, setBuying] = useState<(typeof SHOP)[number] | null>(null);
   const [busy, setBusy] = useState(false);
   const finished = state.sessions.filter((s) => s.endedAt && !s.cancelled);

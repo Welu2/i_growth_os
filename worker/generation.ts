@@ -1,10 +1,17 @@
 import { z } from 'zod';
 import { HttpError, positiveLimit, reserve, supabase, type Env } from './platform.js';
+import { geminiQuotaFeedback } from './quotaFeedback.js';
+
+const cooldowns = new Map<string, { until: number; message: string }>();
 
 /** All AI routes share the same atomic allowance and expiring concurrency lease. */
 export async function generateContent(request: Request, env: Env, user: string, instruction: string, context: unknown, schema: unknown, maxOutputTokens = 5000, tools?: unknown[]) {
   if (!env.GEMINI_API_KEY || !env.GEMINI_MODEL || !/^[a-zA-Z0-9.-]+$/.test(env.GEMINI_MODEL)) throw new HttpError(503, 'Live AI is not configured. Your saved practice is still available.');
   if (request.signal.aborted) throw new HttpError(408, 'Request cancelled.');
+  const quotaKey = JSON.stringify([env.GEMINI_API_KEY, env.GEMINI_MODEL]);
+  for (const [key, cooldown] of cooldowns) if (cooldown.until <= Date.now()) cooldowns.delete(key);
+  const cooldown = cooldowns.get(quotaKey);
+  if (cooldown) throw new HttpError(429, cooldown.message);
   const requestId = crypto.randomUUID();
   if (await supabase(env, '/rest/v1/rpc/claim_growth_ai_slot', 'POST', { p_owner: user, p_request: requestId }) !== true) throw new HttpError(429, 'An AI request is already running. Please try again shortly.');
   const controller = new AbortController();
@@ -21,7 +28,13 @@ export async function generateContent(request: Request, env: Env, user: string, 
     });
     if (tools && response.status === 400) throw new HttpError(503, 'Web research is unavailable for the configured AI model. The app owner must configure a model with URL Context support.');
     if (response.status === 404) throw new HttpError(503, 'The configured AI model is unavailable. The app owner needs to update GEMINI_MODEL.');
-    if (!response.ok) throw new HttpError(response.status === 429 ? 429 : 503, 'The AI provider is unavailable or at its limit. Try again later.');
+    if (response.status === 429) {
+      const feedback = geminiQuotaFeedback(await response.json().catch(() => undefined));
+      if (cooldowns.size >= 20) cooldowns.delete(cooldowns.keys().next().value!);
+      cooldowns.set(quotaKey, { until: Date.now() + feedback.retrySeconds * 1000, message: feedback.message });
+      throw new HttpError(429, feedback.message);
+    }
+    if (!response.ok) throw new HttpError(503, 'Gemini is temporarily unavailable. Your saved work is unchanged. Try again later.');
     const reader = response.body?.getReader();
     if (!reader) throw new HttpError(502, 'Empty AI response.');
     let size = 0; const chunks: Uint8Array[] = [];

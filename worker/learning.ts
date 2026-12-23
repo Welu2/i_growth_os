@@ -4,6 +4,9 @@ import { persistedStateSchema, parseVideo } from '../src/domain/model.js';
 import { durationSeconds } from './youtube.js';
 import { boundedJson, HttpError, json, reserve, supabase, type Env } from './platform.js';
 import { generateJson } from './generation.js';
+import { RequestCache } from './requestCache.js';
+
+const discoveries = new RequestCache<{ evidence: LearningEvidence[]; nextPageToken?: string; checkedAt: number }>(60 * 60 * 1000);
 
 const youtubeId = z.string().regex(/^[\w-]{11}$/);
 const signalFor = (request: Request) => AbortSignal.any([request.signal, AbortSignal.timeout(10000)]);
@@ -13,7 +16,13 @@ async function youtube(env: Env, path: string, params: Record<string, string>, r
   for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
   // Manual mode works with this Worker compatibility date and never forwards the key on redirects.
   const response = await fetch(url, { headers: { 'x-goog-api-key': env.YOUTUBE_API_KEY }, signal: signalFor(request), redirect: 'manual' });
-  if (!response.ok) throw new HttpError(response.status === 429 ? 429 : 503, 'YouTube is unavailable or at its quota. Your saved library is still available.');
+  if (!response.ok) {
+    const body = await response.json().catch(() => undefined) as { error?: { errors?: { reason?: string }[] } } | undefined;
+    const reasons = body?.error?.errors?.map((e) => e.reason) ?? [];
+    if (reasons.includes('quotaExceeded') || reasons.includes('dailyLimitExceeded')) throw new HttpError(429, 'YouTube’s daily search allowance is used up. Reuse recent results or saved videos; try a new search after the quota resets.');
+    if (response.status === 429 || reasons.includes('rateLimitExceeded')) throw new HttpError(429, 'YouTube is receiving requests too quickly. Wait a minute, then try again.');
+    throw new HttpError(503, 'YouTube search is unavailable. Your recent results and library still work.');
+  }
   return response.json();
 }
 export async function lookupLearningVideos(ids: string[], request: Request, env: Env): Promise<LearningEvidence[]> {
@@ -34,13 +43,17 @@ export async function discoverLearning(request: Request, env: Env, user: string)
     z.object({ query: z.string().trim().min(3).max(500), pageToken: z.string().min(1).max(512).optional() }).strict().transform((input) => ({ ...input, limit: 12 })),
     learningOptions.transform((options) => ({ query: options.goal, pageToken: undefined, limit: 5 })),
   ]).parse(await boundedJson(request));
-  await reserve(env, user, 'youtube', 5, 80);
-  const results = z.object({ items: z.array(z.object({ id: z.object({ videoId: youtubeId }) })).max(12), nextPageToken: z.string().max(512).optional() }).parse(await youtube(env, 'search', {
-    part: 'snippet', type: 'video', q: input.query, maxResults: String(input.limit), videoEmbeddable: 'true', safeSearch: 'strict',
-    ...(input.pageToken ? { pageToken: input.pageToken } : {}),
-  }, request));
-  const evidence = results.items.length ? await lookupLearningVideos([...new Set(results.items.map((v) => v.id.videoId))], request, env) : [];
-  return json({ evidence, nextPageToken: results.nextPageToken, checkedAt: Date.now() });
+  const key = JSON.stringify([env.SUPABASE_URL, env.YOUTUBE_API_KEY, user, input.query.trim().replace(/\s+/g, ' ').toLowerCase(), input.pageToken, input.limit]);
+  const payload = await discoveries.get(key, async () => {
+    await reserve(env, user, 'youtube', 5, 80);
+    const results = z.object({ items: z.array(z.object({ id: z.object({ videoId: youtubeId }) })).max(12), nextPageToken: z.string().max(512).optional() }).parse(await youtube(env, 'search', {
+      part: 'snippet', type: 'video', q: input.query, maxResults: String(input.limit), videoEmbeddable: 'true', safeSearch: 'strict',
+      ...(input.pageToken ? { pageToken: input.pageToken } : {}),
+    }, request));
+    const evidence = results.items.length ? await lookupLearningVideos([...new Set(results.items.map((v) => v.id.videoId))], request, env) : [];
+    return { evidence, nextPageToken: results.nextPageToken, checkedAt: Date.now() };
+  });
+  return json(payload);
 }
 async function ownedTranscripts(evidence: LearningEvidence[], env: Env, user: string) {
   const selected = evidence.filter((e) => e.kind === 'imported-transcript');

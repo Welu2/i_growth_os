@@ -17,14 +17,14 @@ function courseSteps(course: SavedCurriculum): Step[] {
     return [...videos, { id: `${lesson.id}:reading`, lesson, kind: 'reading' as const, title: 'Read & practice' }];
   });
 }
-export function Courses({ app, activeId, onOpen, onCreate }: { app: GrowthController; activeId?: string; onOpen: (id?: string) => void; onCreate: () => void }) {
+export function Courses({ app, activeId, onOpen, onCreate, step, onStepChange }: { step?: string; onStepChange: (step: string) => void; app: GrowthController; activeId?: string; onOpen: (id?: string) => void; onCreate: () => void }) {
   const [showArchived, setShowArchived] = useState(false);
   const [query, setQuery] = useState('');
   const matches = (title: string) => title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase());
   const research = app.state!.researchCourses.find((c) => c.id === activeId);
-  if (research) return <ResearchClassroom key={`${app.owner}:${research.id}`} app={app} course={research} onBack={() => onOpen(undefined)} />;
+  if (research) return <ResearchClassroom key={`${app.owner}:${research.id}`} app={app} course={research} initialStep={step} onStepChange={onStepChange} onBack={() => onOpen(undefined)} />;
   const course = app.state!.curricula.find((item) => item.id === activeId);
-  if (course) return <CourseRoom key={`${app.owner}:${course.id}`} app={app} course={course} onBack={() => onOpen(undefined)} />;
+  if (course) return <CourseRoom key={`${app.owner}:${course.id}`} app={app} course={course} initialStep={step} onStepChange={onStepChange} onBack={() => onOpen(undefined)} />;
   const courses = app.state!.curricula.filter((item) => (showArchived || !item.archived) && matches(item.title));
   const researchCourses = app.state!.researchCourses.filter((item) => (showArchived || !item.archived) && matches(item.title));
   return <section className="courses" aria-label="My courses"><div className="section-heading"><div><h2>My courses</h2></div><button className="primary-button" onClick={onCreate}><Plus size={18} aria-hidden="true" /> Create a course</button></div>
@@ -40,11 +40,12 @@ export function Courses({ app, activeId, onOpen, onCreate }: { app: GrowthContro
     {(app.state!.curricula.some((item) => item.archived) || app.state!.researchCourses.some((c) => c.archived)) && <button className="subtle-button" onClick={() => setShowArchived(!showArchived)}>{showArchived ? 'Hide archived courses' : 'Show archived courses'}</button>}
   </section>;
 }
-function CourseRoom({ app, course, onBack }: { app: GrowthController; course: SavedCurriculum; onBack: () => void }) {
+function CourseRoom({ app, course, onBack, initialStep, onStepChange }: { initialStep?: string; onStepChange: (step: string) => void; app: GrowthController; course: SavedCurriculum; onBack: () => void }) {
   const steps = courseSteps(course);
   const first = steps.find((step) => !app.state!.exercises.find((task) => task.id === step.lesson.id)?.completed) ?? steps[0];
-  const [active, setActive] = useState(first.id);
+  const active = steps.find((s) => s.id === initialStep)?.id ?? first.id;
   const [outline, setOutline] = useState(false);
+  useEffect(() => { if (initialStep !== active) onStepChange(active); }, [active, initialStep, onStepChange]);
   const heading = useRef<HTMLHeadingElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
   useEffect(() => { title.current?.focus(); title.current?.scrollIntoView({ block: 'start' }); }, []);
@@ -52,7 +53,7 @@ function CourseRoom({ app, course, onBack }: { app: GrowthController; course: Sa
   const index = steps.findIndex((item) => item.id === step.id);
   const resource = app.state!.resources.find((item) => item.id === step.resourceId && !item.deleted);
   const completed = course.lessons.filter((lesson) => app.state!.exercises.some((task) => task.id === lesson.id && task.completed)).length;
-  function go(id: string) { setActive(id); setOutline(false); requestAnimationFrame(() => { heading.current?.focus(); heading.current?.scrollIntoView({ block: 'start' }); }); }
+  function go(id: string) { onStepChange(id); setOutline(false); requestAnimationFrame(() => { heading.current?.focus(); heading.current?.scrollIntoView({ block: 'start' }); }); }
   return <section className="course-room" aria-label="Course classroom">
     <div className="section-heading"><button className="icon-button" aria-label="All courses" title="All courses" onClick={onBack}><ArrowLeft size={20} /></button><DeleteCourse app={app} id={course.id} title={course.title} kind="curriculum" onDeleted={onBack} /></div>
     <header className="course-heading"><h2 ref={title} tabIndex={-1}>{course.title}</h2><p>{completed} of {course.lessons.length} lessons practiced · {course.source}</p><p>{course.options.minutes} min a day{course.options.warmup > 0 && ` · ${course.options.warmup} min warm-up`}{course.options.cooldown > 0 && ` · ${course.options.cooldown} min cool-down`}</p><progress aria-label="Course progress" max={course.lessons.length} value={completed} /></header>

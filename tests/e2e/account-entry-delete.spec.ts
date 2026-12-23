@@ -90,3 +90,48 @@ test('delete courses and tasks inline, keep earned rewards and persist deletion 
   await expect(page.getByRole('button', { name: /^Delete course/ })).toHaveCount(0);
   await expect(page.getByText('Create a course on any topic, with text, videos, or both.')).toBeVisible();
 });
+
+test('refresh preserves tab, subview, course lesson and recent video results without another search', async ({ page }) => {
+  test.skip(!configured, 'Public config required for auth fixtures.');
+  // Keep mocked auth/API requests interceptable after WebKit reloads.
+  // The research-course journey separately installs and verifies the real offline shell.
+  await page.route('**/sw.js', (route) => route.abort());
+  const fixture = await account(page);
+  let searches = 0;
+  await page.route('**/learning/discover', (route) => { searches++; return route.fulfill({ json: { evidence: zumbaStarter().evidence } }); });
+  const tab = async (name: string) => page.getByRole('button', { name, exact: true }).filter({ visible: true }).first().click();
+  await expect(page.getByRole('heading', { name: 'Hey, Ada. Good to see you.' })).toBeVisible();
+  await tab('Learn');
+  await page.getByLabel('What do you want to learn?').fill('Learn Zumba');
+  await page.getByRole('button', { name: 'Search videos', exact: true }).click();
+  await expect(page.getByText(/videos for “Learn Zumba”/)).toBeVisible();
+  await page.reload();
+  await expect(page.getByText(/videos for “Learn Zumba”/)).toBeVisible();
+  await page.getByRole('button', { name: 'Search videos', exact: true }).click();
+  await expect(page.getByText('Recent results · no new search')).toBeVisible();
+  expect(searches).toBe(1);
+  await page.getByRole('button', { name: /^Library \d/ }).click();
+  await page.reload();
+  await expect(page.getByRole('button', { name: /^Library \d/ })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('link', { name: 'Skip to content' }).focus();
+  await page.getByRole('link', { name: 'Skip to content' }).press('Enter');
+  await expect(page.locator('#main')).toBeFocused();
+  await expect(page).toHaveURL(/#learn\?view=library/);
+  await tab('Progress'); await page.getByRole('button', { name: 'Activity', exact: true }).click();
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Activity', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await tab('Settings'); await page.reload();
+  await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
+  await openCourses(page);
+  await page.locator('.course-card').filter({ has: page.getByRole('heading', { name: fixture.research.title }) }).getByRole('button', { name: 'Start course', exact: true }).click();
+  await page.getByRole('button', { name: 'Next →', exact: true }).click();
+  const lessonTitle = fixture.research.modules[0].lessons[1].title;
+  await expect(page.getByRole('heading', { name: lessonTitle, exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: lessonTitle, exact: true })).toBeVisible();
+  expect(searches).toBe(1);
+  await page.getByRole('button', { name: 'Account', exact: true }).click();
+  await page.getByRole('button', { name: 'Sign out of this device', exact: true }).click();
+  await expect(page).toHaveURL(/#today$/);
+  await expect.poll(() => page.evaluate(() => Object.keys(sessionStorage).filter((key) => key.startsWith('growth-video-search:')).length)).toBe(0);
+});

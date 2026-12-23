@@ -8,12 +8,18 @@ import { Library } from './learn/Library';
 import { PersonalPractice } from './learn/PersonalPractice';
 import { useLocalTranscripts } from './learn/useLocalTranscripts';
 
-type LearningView = 'videos' | 'practice' | 'library';
+import type { LearningView, Navigation } from '../app/useNavigation';
 
-export function Learn({ app, openAssistant }: { app: ReadyGrowthController; openAssistant: (id?: string) => void }) {
-  const [view, setView] = useState<LearningView>('videos');
-  const [creating, setCreating] = useState<string | null>(null);
-  const [activeCourse, setActiveCourse] = useState<string>();
+export function Learn({ app, openAssistant, navigation, onNavigate }: { app: ReadyGrowthController; openAssistant: (id?: string) => void; navigation: Navigation; onNavigate: (next: Navigation) => void }) {
+  const view = navigation.learn;
+  const [creatingTopic, setCreatingTopic] = useState('');
+  const creating = navigation.create ? creatingTopic : null;
+  function setCreating(topic: string | null) {
+    if (topic !== null) setCreatingTopic(topic);
+    onNavigate({ ...navigation, create: topic !== null });
+  }
+  const activeCourse = [...app.state.curricula, ...app.state.researchCourses].some((c) => c.id === navigation.course) ? navigation.course : undefined;
+  const setActiveCourse = (course?: string) => onNavigate({ ...navigation, learn: 'practice', course, step: undefined, create: false });
   const transcripts = useLocalTranscripts(app.owner);
   const state = app.state;
   const courseCount = state.curricula.filter((course) => !course.archived).length
@@ -21,13 +27,10 @@ export function Learn({ app, openAssistant }: { app: ReadyGrowthController; open
   const resourceCount = state.resources.filter((resource) => !resource.deleted).length;
 
   function changeView(next: LearningView) {
-    setCreating(null);
-    setView(next);
+    onNavigate({ ...navigation, learn: next, course: undefined, step: undefined, create: false });
   }
   function openCourse(id: string) {
-    setCreating(null);
     setActiveCourse(id);
-    setView('practice');
   }
 
   return <div className="learn-page">
@@ -39,7 +42,7 @@ export function Learn({ app, openAssistant }: { app: ReadyGrowthController; open
     </div>
     {creating !== null && <CourseBuilder app={app} topic={creating} onBack={() => setCreating(null)} onOpen={openCourse} />}
     {creating === null && view === 'videos' && <VideoLearning app={app} sources={transcripts.sources} onCreateCourse={setCreating} onOpenCourse={openCourse} />}
-    {creating === null && view === 'practice' && <Courses app={app} activeId={activeCourse} onOpen={setActiveCourse} onCreate={() => setCreating('')} />}
+    {creating === null && view === 'practice' && <Courses app={app} step={navigation.step} onStepChange={(step) => onNavigate({ ...navigation, step })} activeId={activeCourse} onOpen={setActiveCourse} onCreate={() => setCreating('')} />}
     <PersonalPractice app={app} active={creating === null && view === 'practice' && !activeCourse} openAssistant={() => openAssistant()} />
     <Library app={app} active={creating === null && view === 'library'} openAssistant={openAssistant}
       sources={transcripts.sources} sourcesReady={transcripts.ready} sourceError={transcripts.error} />

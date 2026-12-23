@@ -45,7 +45,10 @@ export async function authenticate(request: Request, env: Env): Promise<string> 
 }
 export async function reserve(env: Env, user: string, kind: string, userLimit: number, globalLimit: number) {
   const permitted = await supabase(env, '/rest/v1/rpc/reserve_growth_budget', 'POST', { p_user: user, p_kind: kind, p_user_limit: userLimit, p_global_limit: globalLimit });
-  if (permitted !== true) throw new HttpError(429, 'The daily limit has been reached. Your offline tools are still available.');
+  if (permitted !== true) throw new HttpError(429, kind === 'youtube'
+    ? 'The app’s daily video-search limit has been reached. Reuse recent results or your library until tomorrow.'
+    : kind === 'ai' ? 'The app’s daily AI allowance has been reached. Saved courses still work; try again tomorrow.'
+      : 'The app’s daily request limit has been reached. Your saved learning is still available.');
 }
 export const positiveLimit = (value: string | undefined, fallback: number, max: number) => {
   const n = Number(value ?? fallback); return Number.isInteger(n) && n > 0 && n <= max ? n : fallback;

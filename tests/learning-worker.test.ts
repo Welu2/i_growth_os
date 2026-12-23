@@ -9,6 +9,7 @@ const env: Env = { SUPABASE_URL: 'https://test.supabase.co', SUPABASE_SERVICE_RO
 const request = (path: string, body: unknown, authorization = 'Bearer user-token') => new Request(`https://api.example${path}`, { method: 'POST', headers: { Origin: env.ALLOWED_ORIGIN, Authorization: authorization, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 const metadata = { id: 'uiHImRyj8F4', snippet: { title: 'Basic salsa', channelTitle: 'Example teacher', description: 'A beginner introduction to salsa.' }, contentDetails: { duration: 'PT8M' }, status: { embeddable: true, privacyStatus: 'public', uploadStatus: 'processed' } };
 function fixture({ quota = true, auth = true, invalid = false, deletedAfter = false } = {}) {
+  env.YOUTUBE_API_KEY = crypto.randomUUID();
   let state = initialState(); let generated = false;
   const fetcher = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input);
@@ -34,6 +35,17 @@ function fixture({ quota = true, auth = true, invalid = false, deletedAfter = fa
 }
 afterEach(() => vi.unstubAllGlobals());
 describe('authenticated video learning', () => {
+  it('reuses the same search without spending another provider or app allowance', async () => {
+    const f = fixture();
+    const first = await worker.fetch(request('/learning/discover', { query: 'Learn chess' }), env);
+    const repeated = await worker.fetch(request('/learning/discover', { query: ' learn   chess ' }), env);
+    expect(first.status).toBe(200); expect(repeated.status).toBe(200);
+    expect(f.fetcher.mock.calls.filter(([url]) => String(url).includes('/youtube/v3/search'))).toHaveLength(1);
+    expect(f.fetcher.mock.calls.filter(([url]) => String(url).includes('reserve_growth_budget'))).toHaveLength(1);
+    const next = await worker.fetch(request('/learning/discover', { query: 'Learn chess', pageToken: 'two' }), env);
+    expect(next.status).toBe(200);
+    expect(f.fetcher.mock.calls.filter(([url]) => String(url).includes('/youtube/v3/search'))).toHaveLength(2);
+  });
   it('requires authentication for discovery and generation, before accessing providers', async () => {
     const f = fixture();
     expect((await worker.fetch(request('/learning/discover', zumbaOptions, ''), env)).status).toBe(401);

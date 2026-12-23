@@ -1,3 +1,4 @@
+import { readLessonDraft, saveLessonDraft } from '../data/lessonDraft';
 import { DeleteCourse } from './learn/DeleteCourse';
 import { useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
@@ -12,10 +13,12 @@ import { VideoPlayer } from '../components/VideoPlayer';
 import './ResearchCourse.css';
 
 type Lesson = ResearchCourse['modules'][number]['lessons'][number];
-export function ResearchClassroom({ app, course, onBack }: { app: GrowthController; course: ResearchCourse; onBack: () => void }) {
+export function ResearchClassroom({ app, course, onBack, initialStep, onStepChange }: { initialStep?: string; onStepChange: (step: string) => void; app: GrowthController; course: ResearchCourse; onBack: () => void }) {
   const lessons = course.modules.flatMap((m) => m.lessons);
-  const [active, setActive] = useState(() => (lessons.find((l) => !app.state!.exercises.find((e) => e.id === l.id)?.completed) ?? lessons[0]).id);
+  const active = (lessons.find((l) => l.id === initialStep) ?? lessons.find((l) => !app.state!.exercises.find((e) => e.id === l.id)?.completed) ?? lessons[0]).id;
+  function setActive(id: string) { onStepChange(id); }
   const [outline, setOutline] = useState(false);
+  useEffect(() => { if (initialStep !== active) onStepChange(active); }, [active, initialStep, onStepChange]);
   const lesson = lessons.find((l) => l.id === active) ?? lessons[0];
   const index = lessons.findIndex((l) => l.id === lesson.id);
   const complete = lessons.filter((l) => app.state!.exercises.some((e) => e.id === l.id && e.completed)).length;
@@ -29,7 +32,7 @@ export function ResearchClassroom({ app, course, onBack }: { app: GrowthControll
 function LessonContent({ app, course, lesson }: { app: GrowthController; course: ResearchCourse; lesson: Lesson }) {
   const moduleIndex = course.modules.findIndex((m) => m.lessons.some((l) => l.id === lesson.id));
   const [readingLinks, setReadingLinks] = useState(course.modules[moduleIndex].readingUrls.join('\n'));
-  const [draft, setDraft] = useState<LessonMaterial>();
+  const [draft, setDraft] = useState<LessonMaterial | undefined>(() => readLessonDraft(app.owner, course, lesson.id));
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [consent, setConsent] = useState(false);
@@ -64,7 +67,7 @@ function LessonContent({ app, course, lesson }: { app: GrowthController; course:
       void run('Researching and writing your lesson…', async (signal) => {
         await syncAccount(app.owner); if (signal.aborted) return;
         const result = z.object({ material: materialSchema }).parse(await api('/learning/material', { courseId: course.id, lessonId: lesson.id }, signal, undefined, app.owner));
-        if (!signal.aborted) { setDraft(result.material); requestAnimationFrame(() => ready.current?.scrollIntoView({ block: 'start' })); }
+        if (!signal.aborted) { saveLessonDraft(app.owner, course, lesson.id, result.material); setDraft(result.material); requestAnimationFrame(() => ready.current?.scrollIntoView({ block: 'start' })); }
       });
     }}>Write this lesson</button>{!app.online && <p role="status">This lesson has not been written yet. Connect to research it; saved lessons remain available offline.</p>}</div>}
     {wantsText && !lesson.material && <details><summary>Module reading sources</summary><p className="fine-print">AI proposed these pages when planning the course. They are only cited after successful retrieval. Replace inaccessible or irrelevant pages with 1–3 public reading links; saved lessons stay unchanged.</p><label>Reading page URLs<textarea value={readingLinks} onChange={(e) => setReadingLinks(e.target.value)} maxLength={6000} disabled={Boolean(busy)} /></label><button className="secondary-button" disabled={Boolean(busy)} onClick={() => {

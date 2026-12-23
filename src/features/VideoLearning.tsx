@@ -1,3 +1,4 @@
+import { cachedVideoSearch, lastVideoSearch, saveVideoSearch } from '../data/searchCache';
 import { Search, Plus, X, ListVideo, Play, ArrowUpRight } from 'lucide-react';
 import { SearchField } from '../components/SearchField';
 import { useEffect, useRef, useState } from 'react';
@@ -18,13 +19,15 @@ function sourceLink(e: LearningEvidence) {
   return url.href;
 }
 export function VideoLearning({ app, sources, onOpenCourse, onCreateCourse }: { app: GrowthController; sources: Transcript[]; onOpenCourse: (id: string) => void; onCreateCourse: (topic: string) => void }) {
-  const [options, setOptions] = useState<LearningOptions>({ ...zumbaOptions, goal: '', warmup: 0, cooldown: 0 });
+  const [restored] = useState(() => lastVideoSearch(app.owner));
+  const [reused, setReused] = useState(Boolean(restored));
+  const [options, setOptions] = useState<LearningOptions>({ ...zumbaOptions, goal: restored?.query ?? '', warmup: 0, cooldown: 0 });
   const [planning, setPlanning] = useState(false);
-  const [nextPage, setNextPage] = useState<string>();
-  const [searchQuery, setSearchQuery] = useState('');
+  const [nextPage, setNextPage] = useState<string | undefined>(restored?.nextPageToken);
+  const [searchQuery, setSearchQuery] = useState(restored?.query ?? '');
   const [mode, setMode] = useState<'plan' | 'ask'>('plan');
   const [question, setQuestion] = useState('');
-  const [results, setResults] = useState<LearningEvidence[]>([]);
+  const [results, setResults] = useState<LearningEvidence[]>(restored?.evidence ?? []);
   const [selected, setSelected] = useState<string[]>([]);
   const [evidence, setEvidence] = useState<LearningEvidence[]>([]);
   const [consent, setConsent] = useState(false);
@@ -34,7 +37,7 @@ export function VideoLearning({ app, sources, onOpenCourse, onCreateCourse }: { 
   const [busy, setBusy] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
-  const [searched, setSearched] = useState(false);
+  const [searched, setSearched] = useState(Boolean(restored));
   const [error, setError] = useState('');
   const request = useRef<AbortController | null>(null);
   const draftView = useRef<HTMLElement>(null);
@@ -62,9 +65,13 @@ export function VideoLearning({ app, sources, onOpenCourse, onCreateCourse }: { 
     if (query.length < 3) { setError('Enter at least three characters to search.'); return; }
     if (!more) { if (suggestedQuery) setOptions({ ...options, goal: query }); reset(); setEvidence([]); setResults([]); setSearched(false); setNextPage(undefined); setSearchQuery(query); setPlanning(false); }
     await run(async (signal) => {
-      const data = z.object({ evidence: z.array(evidenceSchema).max(12), nextPageToken: z.string().max(512).optional() }).parse(await api('/learning/discover', { query, ...(more && nextPage ? { pageToken: nextPage } : {}) }, signal, undefined, app.owner));
+      const page = more ? nextPage ?? '' : '';
+      const cached = cachedVideoSearch(app.owner, query, page);
+      const data = cached ?? z.object({ evidence: z.array(evidenceSchema).max(12), nextPageToken: z.string().max(512).optional() }).parse(await api('/learning/discover', { query, ...(page ? { pageToken: page } : {}) }, signal, undefined, app.owner));
       if (!signal.aborted) {
-        setResults((previous) => more ? [...previous, ...data.evidence.filter((item) => !previous.some((old) => old.id === item.id))].slice(0, 48) : data.evidence);
+        const combined = more ? [...results, ...data.evidence.filter((item) => !results.some((old) => old.id === item.id))].slice(0, 48) : data.evidence;
+        setResults(combined); setReused(Boolean(cached));
+        saveVideoSearch(app.owner, query, page, data, { evidence: combined, nextPageToken: data.nextPageToken }, cached?.at);
         setNextPage(data.nextPageToken); setSearched(true);
       }
     });
@@ -116,7 +123,7 @@ export function VideoLearning({ app, sources, onOpenCourse, onCreateCourse }: { 
     {!current && <p role="alert" className="error">A source was changed or removed. Review the latest excerpts before continuing.</p>}
     {error && <p role="alert" className="error">{error}</p>}
     <fieldset disabled={busy || saving} className="stack video-learning">
-      {searched && <div className="section-heading"><p>{results.length} videos for “{searchQuery}”</p><button className="secondary-button" aria-label={planning ? 'Just watch videos' : 'Plan from selected videos'} title={planning ? 'Just watch videos' : 'Plan from selected videos'} onClick={() => { reset(); setMode('plan'); setPlanning(!planning); setEvidence(planning ? [] : results.slice(0, 3)); }}>{planning ? <Play size={18} aria-hidden="true" /> : <ListVideo size={18} aria-hidden="true" />}<span>{planning ? 'Watch only' : 'Video plan'}</span></button></div>}
+      {searched && <div className="section-heading"><p>{results.length} videos for “{searchQuery}”{reused && <small className="small">Recent results · no new search</small>}</p><button className="secondary-button" aria-label={planning ? 'Just watch videos' : 'Plan from selected videos'} title={planning ? 'Just watch videos' : 'Plan from selected videos'} onClick={() => { reset(); setMode('plan'); setPlanning(!planning); setEvidence(planning ? [] : results.slice(0, 3)); }}>{planning ? <Play size={18} aria-hidden="true" /> : <ListVideo size={18} aria-hidden="true" />}<span>{planning ? 'Watch only' : 'Video plan'}</span></button></div>}
       {planning && !plan && <section className="curriculum-options stack" aria-label="Curriculum settings"><h2>Plan from video excerpts</h2><p>Start with the selected search results, or change them below. Set your pace, then generate your course.</p>
       <div className="stack"><div className="two-column"><label>Daily minutes<input type="number" min={10} max={120} value={options.minutes} onChange={(e) => updateOptions({ minutes: Number(e.target.value) })} /></label><label>Number of days<input type="number" min={1} max={30} step={1} value={options.days} onChange={(e) => updateOptions({ days: Number(e.target.value) })} /></label></div>
       <details><summary>More course settings</summary><div className="two-column"><label>Starting level<select value={options.level} onChange={(e) => updateOptions({ level: e.target.value as LearningOptions['level'] })}><option value="beginner">Beginner</option><option value="basic">Some basics</option><option value="intermediate">Intermediate</option></select></label><label>Plan language<input value={options.language} onChange={(e) => updateOptions({ language: e.target.value })} maxLength={35} /></label></div>

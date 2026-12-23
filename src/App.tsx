@@ -1,7 +1,8 @@
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { AppAlerts } from './app/AppAlerts';
 import { AppShell } from './app/AppShell';
 import type { AppTab, ProgressView } from './app/navigation';
+import { homeNavigation, useNavigation } from './app/useNavigation';
 import { useAppEffects } from './app/useAppEffects';
 import { useGrowth, type ReadyGrowthController } from './app/useGrowth';
 import { AppErrorBoundary } from './components/AppErrorBoundary';
@@ -20,12 +21,18 @@ const Settings = lazy(() => import('./features/Settings').then((module) => ({ de
 const Assistant = lazy(() => import('./features/Assistant').then((module) => ({ default: module.Assistant })));
 
 export default function App() {
-  const [tab, setTab] = useState<AppTab>('today');
-  const [progressView, setProgressView] = useState<ProgressView>('journey');
+  const { route, navigate: changeRoute } = useNavigation();
+  const tab = route.tab;
   const [assistant, setAssistant] = useState(false);
   const [assistantResource, setAssistantResource] = useState<string>();
   const app = useGrowth(assistant ? 'assistant' : tab);
   const state = app.state;
+  const navigationOwner = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!app.authReady) return;
+    if (navigationOwner.current && navigationOwner.current !== app.owner) changeRoute({ ...homeNavigation });
+    navigationOwner.current = app.owner;
+  }, [app.owner, app.authReady, changeRoute]);
   useAppEffects(tab, state?.preferences, app.notice, app.setNotice);
 
   // Reset before committing children so another owner never sees an old assistant.
@@ -40,12 +47,10 @@ export default function App() {
     setAssistant(true);
   }
   function navigate(next: AppTab) {
-    setProgressView('journey');
-    setTab(next);
+    changeRoute({ ...route, tab: next });
   }
   function openProgress(view: ProgressView) {
-    setProgressView(view);
-    setTab('progress');
+    changeRoute({ ...route, tab: 'progress', progress: view });
   }
 
   const syncRecovery = app.syncIssue ? <SyncRecovery key={app.owner} app={app} /> : null;
@@ -75,14 +80,14 @@ export default function App() {
 
   const readyApp: ReadyGrowthController = { ...app, state };
   return <>
-    <AppShell app={readyApp} tab={tab} onNavigate={navigate} onOpenAssistant={() => openAssistant()} onOpenProgress={() => setTab('progress')}>
+    <AppShell app={readyApp} tab={tab} onNavigate={navigate} onOpenAssistant={() => openAssistant()} onOpenProgress={() => navigate('progress')}>
       {syncRecovery}
       <AppErrorBoundary key={`${app.owner}:${tab}`}>
         <Suspense fallback={<StatusPage kind="loading" message="Opening your space…" />}>
           <div className="page-enter" key={`${app.owner}:${tab}`}>
-            {tab === 'today' && <Today app={readyApp} openAssistant={() => openAssistant()} openLearn={() => setTab('learn')} openProgress={() => openProgress('activity')} openHome={() => openProgress('home')} />}
-            {tab === 'learn' && <Learn app={readyApp} openAssistant={openAssistant} />}
-            {tab === 'progress' && <Progress app={readyApp} initialView={progressView} />}
+            {tab === 'today' && <Today app={readyApp} openAssistant={() => openAssistant()} openLearn={() => navigate('learn')} openProgress={() => openProgress('activity')} openHome={() => openProgress('home')} />}
+            {tab === 'learn' && <Learn app={readyApp} openAssistant={openAssistant} navigation={route} onNavigate={changeRoute} />}
+            {tab === 'progress' && <Progress app={readyApp} view={route.progress} onViewChange={(progress) => changeRoute({ ...route, progress })} />}
             {tab === 'settings' && <Settings app={readyApp} />}
           </div>
         </Suspense>

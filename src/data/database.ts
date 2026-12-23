@@ -1,3 +1,6 @@
+import { pruneLessonDrafts } from './lessonDraft';
+import { clearCourseDraft } from './courseDraft';
+import { clearVideoSearch } from './searchCache';
 import Dexie, { type Table } from 'dexie';
 import { applyCommand, commandSchema, initialState, persistedStateSchema as stateSchema, type Command, type GrowthState } from '../domain/model';
 import { z } from 'zod';
@@ -48,6 +51,10 @@ export async function execute(owner: string, raw: Command): Promise<void> {
     if (command.action.type === 'resource.delete') await db.sources.delete([owner, command.action.id]);
     if (owner !== 'guest') await db.outbox.put({ id: command.id, owner, command });
   });
+  if (['course.material', 'course.sources', 'course.delete'].includes(command.action.type)) {
+    const doc = await db.documents.get(owner);
+    if (doc) pruneLessonDrafts(owner, doc.state.researchCourses);
+  }
 }
 export async function reconcile(owner: string, remote: Document, acknowledged: string[], rejected: { id: string; error: string }[] = []): Promise<void> {
   await db.transaction('rw', db.documents, db.outbox, db.sources, async () => {
@@ -71,6 +78,8 @@ export async function reconcile(owner: string, remote: Document, acknowledged: s
     const deleted = new Set(state.resources.filter((r) => r.deleted).map((r) => r.id));
     await db.sources.where('owner').equals(owner).filter((source) => deleted.has(source.resourceId)).delete();
   });
+  const doc = await db.documents.get(owner);
+  if (doc) pruneLessonDrafts(owner, doc.state.researchCourses);
 }
 export const MAX_BACKUP_BYTES = 12_000_000;
 const backupSchema = z.discriminatedUnion('version', [
@@ -119,6 +128,9 @@ export async function restoreGuest(text: string) {
   });
 }
 export async function clearOwner(owner: string) {
+  clearVideoSearch(owner);
+  clearCourseDraft(owner);
+  pruneLessonDrafts(owner, []);
   await db.transaction('rw', db.documents, db.outbox, db.sources, async () => { await db.documents.delete(owner); await db.outbox.where('owner').equals(owner).delete(); await db.sources.where('owner').equals(owner).delete(); });
 }
 

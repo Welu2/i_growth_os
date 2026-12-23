@@ -33,7 +33,7 @@ export function AppShell({ app, tab, onNavigate, onOpenAssistant, onOpenProgress
   const dark = app.state.preferences.theme === 'dark';
   const coins = balance(app.state);
   return <div className="app-shell" data-tab={tab}>
-    <a href="#main" className="skip-link">Skip to content</a>
+    <a href="#main" className="skip-link" onClick={(event) => { event.preventDefault(); const main = document.getElementById('main'); main?.focus(); main?.scrollIntoView({ block: 'start' }); }}>Skip to content</a>
     <header className="app-header">
       <a href="#" className="brand" aria-label="Growth OS home" onClick={(event) => { event.preventDefault(); onNavigate('today'); }}>
         <span className="brand-mark"><Sprout size={24} strokeWidth={1.6} /></span>
@@ -53,7 +53,7 @@ export function AppShell({ app, tab, onNavigate, onOpenAssistant, onOpenProgress
           : <button className="account-button" aria-label="Account" title="Account" onClick={() => app.openAccount('account')}><UserRound size={21} aria-hidden="true" /></button>}
       </div>
     </header>
-    <main id="main" className="main-content">{children}<GrowthFooter app={app} /></main>
+    <main id="main" className="main-content" tabIndex={-1}>{children}<GrowthFooter app={app} /></main>
     <button className="assistant-fab" aria-label="Assistant" title="Assistant" onClick={onOpenAssistant}><Sparkles size={20} aria-hidden="true" /></button>
     <Navigation tab={tab} onNavigate={onNavigate} mobile />
   </div>;

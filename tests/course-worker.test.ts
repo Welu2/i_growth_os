@@ -6,6 +6,7 @@ const user = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const env: Env = { SUPABASE_URL: 'https://fixture.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'sb_secret_fixture', GEMINI_API_KEY: 'fixture', GEMINI_MODEL: 'fixture', ALLOWED_ORIGIN: 'https://growth.example' };
 const req = (path: string, body: unknown, token = 'Bearer fixture') => new Request(`https://api.example/learning/${path}`, { method: 'POST', headers: { Authorization: token, Origin: env.ALLOWED_ORIGIN, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 function fixture({ owned = true, accessible = true, quota = true, invalid = false, providerStatus = 200, formats = options.formats } = {}) {
+  env.GEMINI_API_KEY = crypto.randomUUID();
   const c = course(); c.options.formats = formats;
   const state = applyCommand(initialState(), { id: crypto.randomUUID(), at: Date.now(), action: { type: 'course.save', course: c } });
   state.resources.push({ id: crypto.randomUUID(), title: 'Private resource', url: 'https://www.youtube.com/watch?v=uiHImRyj8F4', notes: 'PRIVATE DO NOT SEND', revision: 0, deleted: false, collection: '' });
@@ -83,12 +84,32 @@ it('plans all 90 days in bounded modules and rejects out-of-order steps', async 
   expect((await worker.fetch(req('course', { options: { ...options, days: 90 }, part: 2, previousModules: [] }), env)).status).toBe(400);
   expect(f.fetcher.mock.calls.filter(([u]) => String(u).includes('generativelanguage'))).toHaveLength(6);
 });
-it('keeps research transient when the writing step exceeds the daily quota', async () => {
+it('reuses successful research when the writing step must be retried', async () => {
   const f = fixture(), original = f.fetcher.getMockImplementation()!; let reservations = 0;
   f.fetcher.mockImplementation(async (url, init) => String(url).includes('reserve_growth_budget') && ++reservations === 2 ? Response.json(false) : original(url, init));
   expect((await worker.fetch(req('material', f.input), env)).status).toBe(429);
   expect(f.fetcher.mock.calls.filter(([u]) => String(u).includes('generativelanguage'))).toHaveLength(1);
   expect(f.fetcher.mock.calls.some(([u]) => String(u).includes('commit_growth_document'))).toBe(false);
+  expect((await worker.fetch(req('material', f.input), env)).status).toBe(200);
+  expect(f.fetcher.mock.calls.filter(([u]) => String(u).includes('generativelanguage'))).toHaveLength(2);
+  // A returned draft can be opened again without another generation; ownership is still checked.
+  expect((await worker.fetch(req('material', f.input), env)).status).toBe(200);
+  expect(f.fetcher.mock.calls.filter(([u]) => String(u).includes('generativelanguage'))).toHaveLength(2);
+  f.fetcher.mockImplementation(async (url, init) => String(url).includes('growth_documents?') ? Response.json([]) : original(url, init));
+  expect((await worker.fetch(req('material', f.input), env)).status).toBe(404);
+});
+
+it('reuses a validated outline and avoids spending allowance on rapid quota retries', async () => {
+  const f = fixture();
+  expect((await worker.fetch(req('course', { options }), env)).status).toBe(200);
+  expect((await worker.fetch(req('course', { options }), env)).status).toBe(200);
+  expect(f.fetcher.mock.calls.filter(([u]) => String(u).includes('generativelanguage'))).toHaveLength(1);
+  const limited = fixture({ providerStatus: 429 });
+  expect((await worker.fetch(req('course', { options }), env)).status).toBe(429);
+  const retry = await worker.fetch(req('course', { options }), env);
+  expect(retry.status).toBe(429); expect(await retry.text()).toContain('Gemini');
+  expect(limited.fetcher.mock.calls.filter(([u]) => String(u).includes('generativelanguage'))).toHaveLength(1);
+  expect(limited.fetcher.mock.calls.filter(([u]) => String(u).includes('reserve_growth_budget'))).toHaveLength(1);
 });
 
 it('passes selected formats to planning and rejects web authoring for video-only courses before any AI call', async () => {
