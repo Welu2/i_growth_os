@@ -42,11 +42,11 @@ test('all tabs fit phone, tablet and desktop widths with reachable dialogs', asy
     await page.getByRole('button', { name: 'Close dialog' }).click();
     const install = page.getByRole('button', { name: 'Install app' });
     await install.click();
-    await expect(page.getByRole('dialog', { name: 'Install on this device' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'On a phone or tablet' })).toBeVisible();
+    await expect(page.locator('.pwa-install-help')).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
     await fits(page);
-    await page.keyboard.press('Escape');
-    await expect(install).toBeFocused();
+    await install.click();
+    await expect(page.locator('.pwa-install-help')).toHaveCount(0);
   }
   await page.setViewportSize({ width: 640, height: 360 });
   await page.getByRole('button', { name: 'Assistant', exact: true }).click();

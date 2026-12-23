@@ -1,6 +1,7 @@
 import { ArrowRight, BookOpen, Heart, Leaf, Sparkles, Sprout } from 'lucide-react';
 import type { GrowthController } from '../app/useGrowth';
 import { EntryGarden } from '../components/EntryGarden';
+import { PwaStatus } from './PwaStatus';
 import './Entry.css';
 
 export function Welcome({ app }: { app: GrowthController }) {
@@ -22,6 +23,7 @@ export function Welcome({ app }: { app: GrowthController }) {
           <button className="text-button" onClick={app.chooseGuest}>Continue as guest <ArrowRight size={16} aria-hidden="true" /></button>
           <span>Try it first. Progress stays on this device.</span>
         </div>
+        <div className="welcome-install"><PwaStatus /></div>
       </section>
       <EntryGarden />
     </div>

@@ -8,10 +8,12 @@ import { expect, test, type Page } from '@playwright/test';
 async function updateServer() {
   let version = 'A';
   let unavailable = false;
+  let workerDelay = 0;
   const root = resolve('dist');
   const types: Record<string, string> = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
   const server = createServer(async (request, response) => {
     const path = new URL(request.url ?? '/', 'http://localhost').pathname;
+    if (path === '/sw.js' && workerDelay) await new Promise((done) => setTimeout(done, workerDelay));
     if (path === '/sw.js' && unavailable) { response.writeHead(503); response.end(); return; }
     const file = resolve(root, `.${path === '/' ? '/index.html' : path}`);
     if (!file.startsWith(root + sep)) { response.writeHead(404); response.end(); return; }
@@ -29,6 +31,8 @@ async function updateServer() {
     url: `http://127.0.0.1:${address.port}/`,
     publish: (next: string) => { version = next; },
     fail: () => { unavailable = true; },
+    recover: () => { unavailable = false; },
+    delayWorker: (ms: number) => { workerDelay = ms; },
     close: () => new Promise<void>((done) => { server.closeAllConnections(); server.close(() => done()); }),
   };
 }
@@ -44,6 +48,67 @@ async function version(page: Page) {
   });
 }
 const loads = (page: Page) => page.evaluate(() => Number(sessionStorage.getItem('fixture-loads')));
+
+test('welcome prepares offline before sign-in and recovers a failed download automatically', async ({ page, context }) => {
+  const server = await updateServer();
+  server.fail();
+  try {
+    await page.goto(server.url);
+    await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
+    await expect(page.getByText('Offline setup will retry', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Install app', exact: true }).click();
+    await expect(page.locator('.pwa-install-help')).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await page.screenshot({ path: `/tmp/growth-install-${test.info().project.name}.png`, fullPage: true });
+    server.recover();
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await expect(page.getByText('Ready offline', { exact: true })).toBeVisible({ timeout: 20000 });
+    await expect.poll(() => version(page)).toBe('A');
+    await context.setOffline(true);
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
+    await expect(page.getByText('Ready offline', { exact: true })).toBeVisible();
+  } finally { await context.setOffline(false); await server.close(); }
+});
+
+test('uses a captured browser install prompt once and hides installation after success', async ({ page }) => {
+  await page.goto('/');
+  const button = page.getByRole('button', { name: 'Install app', exact: true });
+  await expect(button).toBeVisible();
+  await page.evaluate(() => {
+    const event = Object.assign(new Event('beforeinstallprompt', { cancelable: true }), {
+      prompt: () => { sessionStorage.setItem('install-prompts', String(Number(sessionStorage.getItem('install-prompts') ?? 0) + 1)); return Promise.resolve(); },
+      userChoice: Promise.resolve({ outcome: 'accepted' }),
+    });
+    window.dispatchEvent(event);
+  });
+  await button.click();
+  expect(await page.evaluate(() => sessionStorage.getItem('install-prompts'))).toBe('1');
+  await expect(page.locator('.pwa-install-help')).toHaveCount(0);
+  await page.evaluate(() => window.dispatchEvent(new Event('appinstalled')));
+  await expect(button).toHaveCount(0);
+});
+
+test('slow updates preserve open forms and downloaded updates apply on offline refresh', async ({ page, context }) => {
+  test.setTimeout(60000);
+  const server = await updateServer();
+  try {
+    await page.goto(server.url);
+    await expect(page.getByText('Ready offline', { exact: true })).toBeVisible();
+    server.publish('B'); server.delayWorker(8000);
+    await page.reload();
+    await page.getByRole('button', { name: 'Continue as guest', exact: true }).click();
+    await page.getByLabel('What should we call you?').fill('Keep this draft');
+    await expect.poll(() => page.evaluate(async () => Boolean((await navigator.serviceWorker.ready).waiting)), { timeout: 20000 }).toBe(true);
+    await expect(page.getByLabel('What should we call you?')).toHaveValue('Keep this draft');
+    expect(await version(page)).toBe('A');
+    server.delayWorker(0);
+    await context.setOffline(true);
+    await page.reload();
+    await expect(page.getByLabel('What should we call you?')).toBeVisible();
+    await expect.poll(() => version(page)).toBe('B');
+  } finally { await context.setOffline(false); await server.close(); }
+});
 
 test('refresh applies ready and newly discovered updates, preserves data and leaves other drafts open', async ({ page, context }) => {
   test.setTimeout(90000);
@@ -81,7 +146,7 @@ test('refresh applies ready and newly discovered updates, preserves data and lea
     server.publish('B');
     await page.evaluate(async () => { await (await navigator.serviceWorker.ready).update(); });
     await expect.poll(() => page.evaluate(async () => Boolean((await navigator.serviceWorker.ready).waiting))).toBe(true);
-    await expect(page.getByText('Update ready. Refresh to apply.', { exact: true })).toBeVisible();
+    await expect(page.getByText('Update downloaded. Applies next time you open or refresh.', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Reload and update' })).toHaveCount(0);
     const before = await loads(page);
     await page.reload();

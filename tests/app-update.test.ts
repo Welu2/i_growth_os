@@ -51,9 +51,19 @@ it('opens unchanged, first-visit and offline apps without reloading', async () =
   b.registration.active = null;
   expect(await applyUpdateOnLoad()).toBe(false); expect(b.registration.update).toHaveBeenCalledOnce();
   vi.stubGlobal('navigator', { onLine: false, serviceWorker: b.serviceWorker });
-  expect(await applyUpdateOnLoad()).toBe(false); expect(b.serviceWorker.getRegistration).toHaveBeenCalledTimes(2);
+  expect(await applyUpdateOnLoad()).toBe(false); expect(b.serviceWorker.getRegistration).toHaveBeenCalledTimes(3);
   vi.stubGlobal('navigator', { onLine: true });
   expect(await applyUpdateOnLoad()).toBe(false); expect(b.reload).not.toHaveBeenCalled();
+});
+
+it('applies an already downloaded update offline without another network request', async () => {
+  const b = browser(); b.registration.waiting = b.worker;
+  vi.stubGlobal('navigator', { onLine: false, serviceWorker: b.serviceWorker });
+  const action = applyUpdateOnLoad();
+  await vi.waitFor(() => expect(b.worker.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' }));
+  b.worker.state = 'activated'; b.worker.dispatchEvent(new Event('statechange'));
+  expect(await action).toBe(true); expect(b.reload).toHaveBeenCalledOnce();
+  expect(b.registration.update).not.toHaveBeenCalled();
 });
 
 it('keeps the cached app usable when checking fails or loop-guard storage is blocked', async () => {

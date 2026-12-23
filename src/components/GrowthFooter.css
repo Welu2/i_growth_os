@@ -2,9 +2,3 @@
 .footer-utilities { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .footer-utilities .connection { min-height: 44px; font-size: .8rem; color: var(--muted); }
 .growth-footer .pwa-status { margin: 0; min-width: 0; flex: 1 1 180px; }
-.install-pill { display: inline-flex; justify-content: center; align-items: center; gap: 8px; min-height: 44px; padding: 8px 12px; border-radius: 12px; background: var(--panel); color: var(--muted); font-size: .85rem; font-weight: 700; }
-.install-pill:hover { color: var(--text); background: var(--hover); }
-.install-instructions { display: grid; gap: 12px; margin-top: 24px; }
-.install-instructions h3 { font-weight: 800; margin-top: 6px; }
-.growth-footer .update-bar { margin-top: 12px; padding: 16px; border-radius: 16px; background: var(--panel); max-width: 580px; }
-.growth-footer .update-bar p { font-size: .85rem; }

@@ -8,11 +8,14 @@ import './features/Today.css'
 import './AppLayout.css'
 import './PageMotion.css'
 import { applyUpdateOnLoad } from './services/appUpdate'
+import { pwa } from './services/pwa'
 
+pwa.captureInstall()
 const root = createRoot(document.getElementById('root')!)
 root.render(<StatusPage kind="loading" fullPage message="Opening your space…" />)
 void applyUpdateOnLoad().then((reloading) => {
   if (reloading) return
+  if (import.meta.env.PROD) pwa.startOffline()
   root.render(
     <StrictMode>
       <AppErrorBoundary fullPage>
@@ -21,3 +24,4 @@ void applyUpdateOnLoad().then((reloading) => {
     </StrictMode>,
   )
 })
+if (import.meta.hot) import.meta.hot.dispose(() => pwa.dispose())

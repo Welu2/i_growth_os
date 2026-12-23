@@ -20,11 +20,17 @@ This response means the browser app and API use different sync protocols. Sync i
 
 The recovery panel pauses automatic sync retries, checks/activates the existing service worker and reloads only after the user's explicit action. **Retry sync** checks compatibility again without deleting local data. If the API reports an older protocol than the frontend, the panel explains that the matching backend needs deployment rather than repeatedly reloading. The public health endpoint reports the API protocol; the current frontend and backend must both use version 9. This change adds no storage migration.
 
+## Install on your phone
+
+Open the site directly in Chrome on Android (outside private browsing or another app), then tap **Install app** on the welcome screen or app footer. If Chrome does not offer its prompt, use **⋮ → Install and create shortcut → Install**; older versions may say **Add to Home screen**. See [Chrome's Android instructions](https://support.google.com/chrome/answer/9658361?hl=en&co=GENIE.Platform%3DAndroid). On iPhone/iPad, open in Safari and choose **Share → Add to Home Screen**. Browser eligibility and user approval control installation; the site cannot force it. See [browser installation guidance](https://web.dev/learn/pwa/installation-prompt).
+
+Offline setup starts on the first visit, before sign-in or onboarding, after the initial page loads. Keep the site online until **Ready offline** appears. A failed download retries automatically with a 15-second to five-minute backoff, or on reconnect/return; slow in-progress downloads are not restarted. Existing cached assets are reused. The first visit still requires downloading the app; saved lessons and the app shell work offline afterwards, while videos, AI and sync require internet. No account/API responses or video streams are cached by the service worker.
+
 ## App updates on refresh
 
-Opening or refreshing the app checks an existing service-worker registration before the workspace mounts. A ready update activates and reloads automatically once, with no second update-button click. Startup waits at most six seconds; offline, failed or slow checks leave the cached app usable. A session guard prevents reload loops. Updates do not clear IndexedDB, account sessions or queued commands.
+Opening or refreshing the app checks an existing service-worker registration before the workspace mounts. A ready update activates and reloads automatically once, with no second update-button click. Startup waits at most six seconds; failed or slow checks leave the cached app usable. An already downloaded update can also activate on an offline refresh without a network request. A session guard prevents reload loops. Reconnecting or returning to a visible tab also checks for updates, with checks spaced at least five minutes apart after a successful attempt. Failed preparation retries with backoff; nothing reloads a form already open in this tab. Updates do not clear IndexedDB, account sessions or queued commands.
 
-An update becoming available while you are using the app shows **Update ready. Refresh to apply.** Other open tabs keep their drafts when one tab updates. Ordinary browser refresh still discards unsaved form input. The explicit sync-recovery update action remains available for protocol mismatches.
+An update becoming available while you are using the app shows **Update downloaded. Applies next time you open or refresh.** Other open tabs keep their drafts when one tab updates. Ordinary browser refresh still discards unsaved form input. The explicit sync-recovery update action remains available for protocol mismatches.
 
 For the first rollout, an installed copy running the older prompt-based version may need its existing **Reload and update** action once to receive this behavior. Subsequent refreshes use the automatic startup flow. Publish a matching frontend/backend; browser tests do not replace hosted or physical-device verification.
 

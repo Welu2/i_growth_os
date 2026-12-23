@@ -27,7 +27,7 @@ function waitForWorker(worker: ServiceWorker, states: ServiceWorkerState[], dead
 
 /** Called once before forms mount, never while someone is editing in this tab. */
 export async function applyUpdateOnLoad(): Promise<boolean> {
-  if (!navigator.onLine || !('serviceWorker' in navigator)) return false;
+  if (!('serviceWorker' in navigator)) return false;
   let marked = false;
   try {
     // One automatic reload per startup cycle. Unavailable storage disables it.
@@ -38,6 +38,7 @@ export async function applyUpdateOnLoad(): Promise<boolean> {
     const registration = await beforeDeadline(navigator.serviceWorker.getRegistration(), deadline);
     if (!registration?.active) return false;
     if (!registration.waiting) {
+      if (!navigator.onLine) return false;
       await beforeDeadline(registration.update(), deadline);
       if (registration.installing) await waitForWorker(registration.installing, ['installed', 'activated'], deadline);
     }
